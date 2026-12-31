@@ -14,7 +14,7 @@ Save this manifest file alongside the compiled `.so` in the same directory:
 }
 
 
-3. Build & Run Commands
+####3. Build & Run Commands
 
 Install headers on Raspberry Pi OS / Debian (sudo apt install libvulkan-dev libdrm-dev) and compile:
 bash
