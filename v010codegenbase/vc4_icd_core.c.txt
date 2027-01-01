@@ -78,14 +78,24 @@ VKAPI_ATTR void VKAPI_CALL vc4_DestroyInstance(VkInstance instance, const VkAllo
     vc4_free(pAllocator, inst);
 }
 
-VKAPI_ATTR VkResult VKAPI_CALL vc4_EnumeratePhysicalDevices(
-    VkInstance instance, uint32_t *pPhysicalDeviceCount, VkPhysicalDevice *pPhysicalDevices) {
-    struct vc4_instance *inst = (struct vc4_instance *)instance;
-    if (!pPhysicalDevices) { *pPhysicalDeviceCount = 1; return VK_SUCCESS; }
-    if (*pPhysicalDeviceCount < 1) return VK_INCOMPLETE;
-    pPhysicalDevices[0] = (VkPhysicalDevice)inst->phys_dev;
-    *pPhysicalDeviceCount = 1;
-    return VK_SUCCESS;
+VKAPI_ATTR VkResult VKAPI_CALL vc4_EnumerateInstanceExtensionProperties(
+    const char *pLayerName, uint32_t *pPropertyCount, VkExtensionProperties *pProperties) {
+    (void)pLayerName;
+    static const VkExtensionProperties exts[] = {
+        { "VK_KHR_surface", 25 },
+        { "VK_KHR_xcb_surface", 6 },
+    };
+    const uint32_t count = sizeof(exts) / sizeof(exts[0]);
+
+    if (!pProperties) {
+        *pPropertyCount = count;
+        return VK_SUCCESS;
+    }
+
+    uint32_t copy_count = *pPropertyCount < count ? *pPropertyCount : count;
+    memcpy(pProperties, exts, copy_count * sizeof(VkExtensionProperties));
+    *pPropertyCount = copy_count;
+    return copy_count < count ? VK_INCOMPLETE : VK_SUCCESS;
 }
 
 VKAPI_ATTR void VKAPI_CALL vc4_GetPhysicalDeviceProperties(
