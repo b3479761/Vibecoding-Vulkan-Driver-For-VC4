@@ -4,8 +4,10 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
+#define VK_USE_PLATFORM_XCB_KHR
 #include <vulkan/vulkan.h>
 #include <vulkan/vk_icd.h>
+#include <xcb/xcb.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -164,7 +166,10 @@ struct vc4_command_buffer {
 };
 
 struct vc4_surface {
-    void *native_window;
+    VkIcdSurfaceBase base;
+    xcb_connection_t *connection;
+    xcb_window_t window;
+    xcb_gcontext_t gc;
     uint32_t width;
     uint32_t height;
 };
