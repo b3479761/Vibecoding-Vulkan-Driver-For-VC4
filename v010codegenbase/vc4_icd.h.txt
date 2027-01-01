@@ -1,12 +1,13 @@
 #ifndef VC4_ICD_H
 #define VC4_ICD_H
 
-#include <stdint.h>
-#include <stddef.h>
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
 #define VK_USE_PLATFORM_XCB_KHR
-#include <vulkan/vulkan.h>
 #include <vulkan/vk_icd.h>
+#include <vulkan/vulkan.h>
 #include <xcb/xcb.h>
 
 #ifdef __cplusplus
@@ -26,23 +27,27 @@ struct drm_vc4_submit_cl {
     uint64_t shader_rec;
     uint64_t uniforms;
     uint64_t bo_handles;
+
     uint32_t bin_cl_size;
     uint32_t render_cl_size;
     uint32_t shader_rec_size;
     uint32_t shader_rec_count;
     uint32_t uniforms_size;
     uint32_t bo_handle_count;
+
     uint32_t width;
     uint32_t height;
     uint32_t min_x_tile;
     uint32_t min_y_tile;
     uint32_t max_x_tile;
     uint32_t max_y_tile;
+
     struct {
         uint32_t handle;
         uint32_t read_write_flag;
         uint32_t pad;
     } color_read, color_write, zs_read, zs_write, msaa_color_write, msaa_zs_write;
+
     uint32_t clear_color[2];
     uint32_t clear_z;
     uint8_t clear_s;
@@ -188,6 +193,7 @@ struct vc4_swapchain {
 VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vk_icdGetInstanceProcAddr(VkInstance instance, const char *pName);
 VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vk_icdGetPhysicalDeviceProcAddr(VkInstance instance, const char *pName);
 VKAPI_ATTR VkResult VKAPI_CALL vk_icdNegotiateLoaderICDInterfaceVersion(uint32_t *pSupportedVersion);
+
 PFN_vkVoidFunction vc4_lookup_proc_addr(const char *name);
 PFN_vkVoidFunction vc4_wsi_lookup_proc_addr(const char *name);
 PFN_vkVoidFunction vc4_mem_res_lookup_proc_addr(const char *name);
