@@ -205,6 +205,11 @@ int vc4_drm_ioctl(int fd, unsigned long request, void *arg);
 VkResult vc4_bo_alloc(struct vc4_device *dev, VkDeviceSize size, uint32_t mem_type, struct vc4_device_memory **out_mem);
 void vc4_bo_free(struct vc4_device *dev, struct vc4_device_memory *mem);
 void vc4_cmd_add_bo(struct vc4_command_buffer *cmd, uint32_t handle);
+VKAPI_ATTR VkResult VKAPI_CALL vc4_EnumeratePhysicalDevices(
+    VkInstance instance, uint32_t *pPhysicalDeviceCount, VkPhysicalDevice *pPhysicalDevices);
+VKAPI_ATTR VkResult VKAPI_CALL vc4_MapMemory(
+    VkDevice device, VkDeviceMemory memory, VkDeviceSize offset, VkDeviceSize size, VkMemoryMapFlags flags, void **ppData);
+VKAPI_ATTR void VKAPI_CALL vc4_UnmapMemory(VkDevice device, VkDeviceMemory memory);
 
 #ifdef __cplusplus
 }
