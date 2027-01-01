@@ -3,14 +3,20 @@
 #include <string.h>
 
 VKAPI_ATTR VkResult VKAPI_CALL vc4_CreateXcbSurfaceKHR(
-    VkInstance instance, const VkXcbSurfaceCreateInfoKHR *pCreateInfo,
-    const VkAllocationCallbacks *pAllocator, VkSurfaceKHR *pSurface) {
-    (void)instance; (void)pAllocator;
-    if (!pCreateInfo || !pCreateInfo->connection || !pCreateInfo->window)
+    VkInstance instance,
+    const VkXcbSurfaceCreateInfoKHR *pCreateInfo,
+    const VkAllocationCallbacks *pAllocator,
+    VkSurfaceKHR *pSurface) {
+    (void)instance;
+    (void)pAllocator;
+    if (!pCreateInfo || !pCreateInfo->connection || !pCreateInfo->window) {
         return VK_ERROR_INITIALIZATION_FAILED;
+    }
 
     struct vc4_surface *surf = calloc(1, sizeof(*surf));
-    if (!surf) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    if (!surf) {
+        return VK_ERROR_OUT_OF_HOST_MEMORY;
+    }
 
     surf->base.platform = VK_ICD_WSI_PLATFORM_XCB;
     surf->connection = pCreateInfo->connection;
@@ -24,17 +30,26 @@ VKAPI_ATTR VkResult VKAPI_CALL vc4_CreateXcbSurfaceKHR(
 }
 
 VKAPI_ATTR VkBool32 VKAPI_CALL vc4_GetPhysicalDeviceXcbPresentationSupportKHR(
-    VkPhysicalDevice physicalDevice, uint32_t queueFamilyIndex,
-    xcb_connection_t *connection, xcb_visualid_t visual_id) {
-    (void)physicalDevice; (void)queueFamilyIndex; (void)visual_id;
+    VkPhysicalDevice physicalDevice,
+    uint32_t queueFamilyIndex,
+    xcb_connection_t *connection,
+    xcb_visualid_t visual_id) {
+    (void)physicalDevice;
+    (void)queueFamilyIndex;
+    (void)visual_id;
     return (connection != NULL && !xcb_connection_has_error(connection)) ? VK_TRUE : VK_FALSE;
 }
 
 VKAPI_ATTR void VKAPI_CALL vc4_DestroySurfaceKHR(
-    VkInstance instance, VkSurfaceKHR surface, const VkAllocationCallbacks *pAllocator) {
-    (void)instance; (void)pAllocator;
+    VkInstance instance,
+    VkSurfaceKHR surface,
+    const VkAllocationCallbacks *pAllocator) {
+    (void)instance;
+    (void)pAllocator;
     struct vc4_surface *surf = (struct vc4_surface *)(uintptr_t)surface;
-    if (!surf) return;
+    if (!surf) {
+        return;
+    }
     if (surf->connection && surf->gc) {
         xcb_free_gc(surf->connection, surf->gc);
         xcb_flush(surf->connection);
@@ -43,14 +58,21 @@ VKAPI_ATTR void VKAPI_CALL vc4_DestroySurfaceKHR(
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL vc4_GetPhysicalDeviceSurfaceSupportKHR(
-    VkPhysicalDevice physicalDevice, uint32_t queueFamilyIndex, VkSurfaceKHR surface, VkBool32 *pSupported) {
-    (void)physicalDevice; (void)queueFamilyIndex; (void)surface;
+    VkPhysicalDevice physicalDevice,
+    uint32_t queueFamilyIndex,
+    VkSurfaceKHR surface,
+    VkBool32 *pSupported) {
+    (void)physicalDevice;
+    (void)queueFamilyIndex;
+    (void)surface;
     *pSupported = VK_TRUE;
     return VK_SUCCESS;
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL vc4_GetPhysicalDeviceSurfaceCapabilitiesKHR(
-    VkPhysicalDevice physicalDevice, VkSurfaceKHR surface, VkSurfaceCapabilitiesKHR *pSurfaceCapabilities) {
+    VkPhysicalDevice physicalDevice,
+    VkSurfaceKHR surface,
+    VkSurfaceCapabilitiesKHR *pSurfaceCapabilities) {
     (void)physicalDevice;
     struct vc4_surface *surf = (struct vc4_surface *)(uintptr_t)surface;
     uint32_t w = (surf && surf->width) ? surf->width : 800;
@@ -71,9 +93,9 @@ VKAPI_ATTR VkResult VKAPI_CALL vc4_GetPhysicalDeviceSurfaceCapabilitiesKHR(
     memset(pSurfaceCapabilities, 0, sizeof(*pSurfaceCapabilities));
     pSurfaceCapabilities->minImageCount = 2;
     pSurfaceCapabilities->maxImageCount = 3;
-    pSurfaceCapabilities->currentExtent = (VkExtent2D){w, h};
-    pSurfaceCapabilities->minImageExtent = (VkExtent2D){1, 1};
-    pSurfaceCapabilities->maxImageExtent = (VkExtent2D){2048, 2048};
+    pSurfaceCapabilities->currentExtent = (VkExtent2D){ w, h };
+    pSurfaceCapabilities->minImageExtent = (VkExtent2D){ 1, 1 };
+    pSurfaceCapabilities->maxImageExtent = (VkExtent2D){ 2048, 2048 };
     pSurfaceCapabilities->maxImageArrayLayers = 1;
     pSurfaceCapabilities->supportedTransforms = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
     pSurfaceCapabilities->currentTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
@@ -84,9 +106,16 @@ VKAPI_ATTR VkResult VKAPI_CALL vc4_GetPhysicalDeviceSurfaceCapabilitiesKHR(
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL vc4_GetPhysicalDeviceSurfaceFormatsKHR(
-    VkPhysicalDevice physicalDevice, VkSurfaceKHR surface, uint32_t *pSurfaceFormatCount, VkSurfaceFormatKHR *pSurfaceFormats) {
-    (void)physicalDevice; (void)surface;
-    if (!pSurfaceFormats) { *pSurfaceFormatCount = 1; return VK_SUCCESS; }
+    VkPhysicalDevice physicalDevice,
+    VkSurfaceKHR surface,
+    uint32_t *pSurfaceFormatCount,
+    VkSurfaceFormatKHR *pSurfaceFormats) {
+    (void)physicalDevice;
+    (void)surface;
+    if (!pSurfaceFormats) {
+        *pSurfaceFormatCount = 1;
+        return VK_SUCCESS;
+    }
     if (*pSurfaceFormatCount >= 1) {
         pSurfaceFormats[0].format = VK_FORMAT_B8G8R8A8_UNORM;
         pSurfaceFormats[0].colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
@@ -97,9 +126,16 @@ VKAPI_ATTR VkResult VKAPI_CALL vc4_GetPhysicalDeviceSurfaceFormatsKHR(
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL vc4_GetPhysicalDeviceSurfacePresentModesKHR(
-    VkPhysicalDevice physicalDevice, VkSurfaceKHR surface, uint32_t *pPresentModeCount, VkPresentModeKHR *pPresentModes) {
-    (void)physicalDevice; (void)surface;
-    if (!pPresentModes) { *pPresentModeCount = 1; return VK_SUCCESS; }
+    VkPhysicalDevice physicalDevice,
+    VkSurfaceKHR surface,
+    uint32_t *pPresentModeCount,
+    VkPresentModeKHR *pPresentModes) {
+    (void)physicalDevice;
+    (void)surface;
+    if (!pPresentModes) {
+        *pPresentModeCount = 1;
+        return VK_SUCCESS;
+    }
     if (*pPresentModeCount >= 1) {
         pPresentModes[0] = VK_PRESENT_MODE_FIFO_KHR;
         *pPresentModeCount = 1;
@@ -109,23 +145,29 @@ VKAPI_ATTR VkResult VKAPI_CALL vc4_GetPhysicalDeviceSurfacePresentModesKHR(
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL vc4_CreateSwapchainKHR(
-    VkDevice device, const VkSwapchainCreateInfoKHR *pCreateInfo,
-    const VkAllocationCallbacks *pAllocator, VkSwapchainKHR *pSwapchain) {
+    VkDevice device,
+    const VkSwapchainCreateInfoKHR *pCreateInfo,
+    const VkAllocationCallbacks *pAllocator,
+    VkSwapchainKHR *pSwapchain) {
     (void)pAllocator;
     struct vc4_device *dev = (struct vc4_device *)device;
     struct vc4_swapchain *sc = calloc(1, sizeof(*sc));
-    if (!sc) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    if (!sc) {
+        return VK_ERROR_OUT_OF_HOST_MEMORY;
+    }
 
     sc->device = dev;
     sc->surface = (struct vc4_surface *)(uintptr_t)pCreateInfo->surface;
     sc->format = pCreateInfo->imageFormat;
     sc->extent = pCreateInfo->imageExtent;
     sc->image_count = pCreateInfo->minImageCount > 3 ? 3 : pCreateInfo->minImageCount;
-    if (sc->image_count < 2) sc->image_count = 2;
+    if (sc->image_count < 2) {
+        sc->image_count = 2;
+    }
 
     for (uint32_t i = 0; i < sc->image_count; i++) {
         struct vc4_image *img = calloc(1, sizeof(*img));
-        img->extent = (VkExtent3D){sc->extent.width, sc->extent.height, 1};
+        img->extent = (VkExtent3D){ sc->extent.width, sc->extent.height, 1 };
         img->format = sc->format;
         img->usage = pCreateInfo->imageUsage;
         img->stride = sc->extent.width * 4;
@@ -137,11 +179,15 @@ VKAPI_ATTR VkResult VKAPI_CALL vc4_CreateSwapchainKHR(
 }
 
 VKAPI_ATTR void VKAPI_CALL vc4_DestroySwapchainKHR(
-    VkDevice device, VkSwapchainKHR swapchain, const VkAllocationCallbacks *pAllocator) {
+    VkDevice device,
+    VkSwapchainKHR swapchain,
+    const VkAllocationCallbacks *pAllocator) {
     (void)pAllocator;
     struct vc4_device *dev = (struct vc4_device *)device;
     struct vc4_swapchain *sc = (struct vc4_swapchain *)(uintptr_t)swapchain;
-    if (!sc) return;
+    if (!sc) {
+        return;
+    }
     for (uint32_t i = 0; i < sc->image_count; i++) {
         if (sc->images[i]) {
             vc4_bo_free(dev, sc->images[i]->mem);
@@ -152,10 +198,16 @@ VKAPI_ATTR void VKAPI_CALL vc4_DestroySwapchainKHR(
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL vc4_GetSwapchainImagesKHR(
-    VkDevice device, VkSwapchainKHR swapchain, uint32_t *pSwapchainImageCount, VkImage *pSwapchainImages) {
+    VkDevice device,
+    VkSwapchainKHR swapchain,
+    uint32_t *pSwapchainImageCount,
+    VkImage *pSwapchainImages) {
     (void)device;
     struct vc4_swapchain *sc = (struct vc4_swapchain *)(uintptr_t)swapchain;
-    if (!pSwapchainImages) { *pSwapchainImageCount = sc->image_count; return VK_SUCCESS; }
+    if (!pSwapchainImages) {
+        *pSwapchainImageCount = sc->image_count;
+        return VK_SUCCESS;
+    }
     uint32_t count = *pSwapchainImageCount < sc->image_count ? *pSwapchainImageCount : sc->image_count;
     for (uint32_t i = 0; i < count; i++) {
         pSwapchainImages[i] = (VkImage)(uintptr_t)sc->images[i];
@@ -165,26 +217,39 @@ VKAPI_ATTR VkResult VKAPI_CALL vc4_GetSwapchainImagesKHR(
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL vc4_AcquireNextImageKHR(
-    VkDevice device, VkSwapchainKHR swapchain, uint64_t timeout,
-    VkSemaphore semaphore, VkFence fence, uint32_t *pImageIndex) {
-    (void)device; (void)timeout;
+    VkDevice device,
+    VkSwapchainKHR swapchain,
+    uint64_t timeout,
+    VkSemaphore semaphore,
+    VkFence fence,
+    uint32_t *pImageIndex) {
+    (void)device;
+    (void)timeout;
     struct vc4_swapchain *sc = (struct vc4_swapchain *)(uintptr_t)swapchain;
     *pImageIndex = sc->current_index;
     sc->current_index = (sc->current_index + 1) % sc->image_count;
 
-    if (semaphore != VK_NULL_HANDLE) ((struct vc4_semaphore *)(uintptr_t)semaphore)->signaled = true;
-    if (fence != VK_NULL_HANDLE) ((struct vc4_fence *)(uintptr_t)fence)->signaled = true;
+    if (semaphore != VK_NULL_HANDLE) {
+        ((struct vc4_semaphore *)(uintptr_t)semaphore)->signaled = true;
+    }
+    if (fence != VK_NULL_HANDLE) {
+        ((struct vc4_fence *)(uintptr_t)fence)->signaled = true;
+    }
     return VK_SUCCESS;
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL vc4_QueuePresentKHR(VkQueue queue, const VkPresentInfoKHR *pPresentInfo) {
     (void)queue;
-    if (!pPresentInfo) return VK_SUCCESS;
+    if (!pPresentInfo) {
+        return VK_SUCCESS;
+    }
 
     for (uint32_t i = 0; i < pPresentInfo->swapchainCount; i++) {
         struct vc4_swapchain *sc = (struct vc4_swapchain *)(uintptr_t)pPresentInfo->pSwapchains[i];
         uint32_t idx = pPresentInfo->pImageIndices[i];
-        if (!sc || !sc->surface || idx >= sc->image_count) continue;
+        if (!sc || !sc->surface || idx >= sc->image_count) {
+            continue;
+        }
 
         struct vc4_surface *surf = sc->surface;
         struct vc4_image *img = sc->images[idx];
@@ -192,8 +257,14 @@ VKAPI_ATTR VkResult VKAPI_CALL vc4_QueuePresentKHR(VkQueue queue, const VkPresen
         if (surf->connection && surf->window && img && img->mem) {
             /* Ensure your memory struct exposes the mapped CPU pointer (e.g., img->mem->mapped or map it here) */
             void *pixels = NULL;
-            vc4_MapMemory((VkDevice)sc->device, (VkDeviceMemory)(uintptr_t)img->mem,
-                          0, VK_WHOLE_SIZE, 0, &pixels);
+            vc4_MapMemory(
+                (VkDevice)sc->device,
+                (VkDeviceMemory)(uintptr_t)img->mem,
+                0,
+                VK_WHOLE_SIZE,
+                0,
+                &pixels
+            );
             if (pixels) {
                 uint32_t data_len = img->stride * sc->extent.height;
                 xcb_put_image(
@@ -203,7 +274,8 @@ VKAPI_ATTR VkResult VKAPI_CALL vc4_QueuePresentKHR(VkQueue queue, const VkPresen
                     surf->gc,
                     (uint16_t)sc->extent.width,
                     (uint16_t)sc->extent.height,
-                    0, 0,       /* dst_x, dst_y */
+                    0,
+                    0,          /* dst_x, dst_y */
                     0,          /* left_pad */
                     24,         /* depth (24-bit RGB in 32-bit B8G8R8A8 XCB ZPixmap) */
                     data_len,
@@ -212,12 +284,14 @@ VKAPI_ATTR VkResult VKAPI_CALL vc4_QueuePresentKHR(VkQueue queue, const VkPresen
                 xcb_flush(surf->connection);
             }
         }
-        if (pPresentInfo->pResults) pPresentInfo->pResults[i] = VK_SUCCESS;
+        if (pPresentInfo->pResults) {
+            pPresentInfo->pResults[i] = VK_SUCCESS;
+        }
     }
     return VK_SUCCESS;
 }
 
-#define RESOLVE_WSI(fn) if (strcmp(name, "vk" #fn) == 0) return (PFN_vkVoidFunction)vc4_##fn
+#define RESOLVE_WSI(fn)     if (strcmp(name, "vk" #fn) == 0) {         return (PFN_vkVoidFunction)vc4_##fn;     }
 
 PFN_vkVoidFunction vc4_wsi_lookup_proc_addr(const char *name) {
     RESOLVE_WSI(CreateXcbSurfaceKHR);
@@ -226,13 +300,11 @@ PFN_vkVoidFunction vc4_wsi_lookup_proc_addr(const char *name) {
     RESOLVE_WSI(GetPhysicalDeviceSurfaceSupportKHR);
     RESOLVE_WSI(GetPhysicalDeviceSurfaceCapabilitiesKHR);
     RESOLVE_WSI(GetPhysicalDeviceSurfaceFormatsKHR);
-Use code with caution.
-
-RESOLVE_WSI(GetPhysicalDeviceSurfacePresentModesKHR);
-RESOLVE_WSI(CreateSwapchainKHR);
-RESOLVE_WSI(DestroySwapchainKHR);
-RESOLVE_WSI(GetSwapchainImagesKHR);
-RESOLVE_WSI(AcquireNextImageKHR);
-RESOLVE_WSI(QueuePresentKHR);
-return NULL;
+    RESOLVE_WSI(GetPhysicalDeviceSurfacePresentModesKHR);
+    RESOLVE_WSI(CreateSwapchainKHR);
+    RESOLVE_WSI(DestroySwapchainKHR);
+    RESOLVE_WSI(GetSwapchainImagesKHR);
+    RESOLVE_WSI(AcquireNextImageKHR);
+    RESOLVE_WSI(QueuePresentKHR);
+    return NULL;
 }
