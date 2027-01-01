@@ -17,3 +17,32 @@ Take your existing vc4_vk-v6.c and update these four areas to link against the t
 • Swapchain & Buffer Handles: Allocate each swapchain image's pixel storage via vc4_bo_alloc() so img carries a valid GEM handle (and mapped pixels pointer for xcb_put_image), and record bo_handle on your buffer struct during vc4_BindBufferMemory.
 • Queue Submission (vc4_QueueSubmit): Call vc4_hw_submit_frame() using the framebuffer attachment's BO handle, your shader BO handles, and the bound vertex buffer handle; fall back to rasterize_preview_cube() if drm_fd < 0 or the ioctl returns an error.
 Reply "next" for Part 4 of 4 (the compact 6-line QueueSubmit + GCC compile command to build and test vc4_vk-v7.so).
+
+  ===
+  wip
+  ===
+Here is Part 4 of 4—the final 6-line QueueSubmit hardware dispatch hook and the exact GCC compile command to build libvulkan_vc4.so with vc4_hw.h, vc4_submit.h, and vc4_vk-v7.c.
+
+1. Final vc4_QueueSubmit Hook (6 Lines)
+
+Inside vc4_QueueSubmit in vc4_vk-v7.c, replace the software-only rasterize_preview_cube(...) call with this hardware-first dispatch:
+c
+int hw_ok = 0;
+if (dev->drm_fd >= 0 && img->bo.is_drm) {
+    uint32_t vbo_h = (cb->has_draw && cb->vertex_buf) ? cb->vertex_buf->bo_handle : 0;
+    hw_ok = (vc4_hw_submit_frame(dev->drm_fd, img->bo.handle, dev->vs_bo, dev->fs_bo, vbo_h, cb->vertex_count, img->width, img->height, cb->clear_color, cb->has_draw) == 0);
+}
+if (!hw_ok) rasterize_preview_cube(img, cb->clear_color, cb->has_draw);
+Use code with caution.
+
+2. Compile & Test Commands
+
+Once vc4_hw.h, vc4_submit.h, and vc4_vk-v7.c are in the same directory, compile the shared ICD library and point the Vulkan loader to it:
+bash
+gcc -O2 -fPIC -shared -Wall -Wextra vc4_vk-v7.c -o libvulkan_vc4.so -ldl -lm
+Use code with caution.
+Verify your ICD manifest points to the newly built .so (e.g., vc4_icd.aarch64.json or vc4_icd.armv7l.json) and test:
+bash
+VK_ICD_FILENAMES=./vc4_icd.json vulkaninfo --summary
+Use code with caution.
+If you hit any compiler warnings or struct member mismatches when compiling vc4_vk-v7.c, paste the GCC error output here and I will give you the exact fix.
