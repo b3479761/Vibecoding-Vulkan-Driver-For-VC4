@@ -287,24 +287,6 @@ VKAPI_ATTR void VKAPI_CALL vc4_GetDeviceQueue(
     *pQueue = (VkQueue)((struct vc4_device *)device)->queue;
 }
 
-VKAPI_ATTR VkResult VKAPI_CALL vc4_EnumerateInstanceExtensionProperties(
-    const char *pLayerName,
-    uint32_t *pPropertyCount,
-    VkExtensionProperties *pProperties) {
-    (void)pLayerName;
-    if (!pProperties) {
-        *pPropertyCount = 1;
-        return VK_SUCCESS;
-    }
-    if (*pPropertyCount >= 1) {
-        strcpy(pProperties[0].extensionName, "VK_KHR_surface");
-        pProperties[0].specVersion = 25;
-        *pPropertyCount = 1;
-        return VK_SUCCESS;
-    }
-    return VK_INCOMPLETE;
-}
-
 VKAPI_ATTR VkResult VKAPI_CALL vc4_EnumerateDeviceExtensionProperties(
     VkPhysicalDevice physicalDevice,
     const char *pLayerName,
@@ -344,7 +326,10 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vk_icdGetPhysicalDeviceProcAddr(VkInsta
     return vc4_lookup_proc_addr(pName);
 }
 
-#define RESOLVE_FN(fn)     if (strcmp(name, "vk" #fn) == 0) {         return (PFN_vkVoidFunction)vc4_##fn;     }
+#define RESOLVE_FN(fn) \
+    if (strcmp(name, "vk" #fn) == 0) { \
+        return (PFN_vkVoidFunction)vc4_##fn; \
+    }
 
 PFN_vkVoidFunction vc4_lookup_proc_addr(const char *name) {
     if (!name) {
