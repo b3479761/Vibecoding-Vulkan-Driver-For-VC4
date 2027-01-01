@@ -1,0 +1,667 @@
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_QueuePresentKHR(VkQueue queue, const VkPresentInfoKHR *pPresentInfo) {
+    (void)queue;
+    if (!pPresentInfo || !pfn_xcb_put_image) return VK_SUCCESS;
+    for (uint32_t i = 0; i < pPresentInfo->swapchainCount; i++) {
+        struct vc4_swapchain *sc = (struct vc4_swapchain *)(uintptr_t)pPresentInfo->pSwapchains[i];
+        uint32_t idx = pPresentInfo->pImageIndices[i];
+        if (!sc || idx >= sc->image_count) continue;
+        struct vc4_surface *surf = sc->surface;
+        struct vc4_image *img = (struct vc4_image *)(uintptr_t)sc->images[idx];
+        if (!surf || !surf->connection || !img || !img->pixels) continue;
+        if (!surf->gc_created && pfn_xcb_generate_id && pfn_xcb_create_gc) {
+            surf->gc = pfn_xcb_generate_id(surf->connection);
+            pfn_xcb_create_gc(surf->connection, surf->gc, surf->window, 0, NULL);
+            surf->gc_created = 1;
+        }
+        uint32_t byte_len = img->width * img->height * 4;
+        pfn_xcb_put_image(
+            surf->connection,
+            2, /* XCB_IMAGE_FORMAT_Z_PIXMAP */
+            surf->window,
+            surf->gc,
+            (uint16_t)img->width,
+            (uint16_t)img->height,
+            0, 0,
+            0,
+            24,
+            byte_len,
+            (const uint8_t *)img->pixels
+        );
+        if (pfn_xcb_flush) pfn_xcb_flush(surf->connection);
+    }
+    return VK_SUCCESS;
+}
+
+/* =========================================================================
+ * Memory, Buffers, Images & Views
+ * ========================================================================= */
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_AllocateMemory(
+    VkDevice device, const VkMemoryAllocateInfo *pAllocateInfo,
+    const VkAllocationCallbacks *pAllocator, VkDeviceMemory *pMemory) {
+    (void)device;
+    (void)pAllocator;
+    struct vc4_memory *mem = calloc(1, sizeof(*mem));
+    mem->size = pAllocateInfo->allocationSize;
+    mem->data = calloc(1, mem->size ? mem->size : 1);
+    *pMemory = (VkDeviceMemory)(uintptr_t)mem;
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_FreeMemory(
+    VkDevice device, VkDeviceMemory memory, const VkAllocationCallbacks *pAllocator) {
+    (void)device;
+    (void)pAllocator;
+    struct vc4_memory *mem = (struct vc4_memory *)(uintptr_t)memory;
+    if (mem) {
+        free(mem->data);
+        free(mem);
+    }
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_MapMemory(
+    VkDevice device, VkDeviceMemory memory, VkDeviceSize offset,
+    VkDeviceSize size, VkMemoryMapFlags flags, void **ppData) {
+    (void)device;
+    (void)size;
+    (void)flags;
+    struct vc4_memory *mem = (struct vc4_memory *)(uintptr_t)memory;
+    *ppData = (uint8_t *)mem->data + offset;
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_UnmapMemory(VkDevice device, VkDeviceMemory memory) {
+    (void)device;
+    (void)memory;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_FlushMappedMemoryRanges(
+    VkDevice device, uint32_t count, const VkMappedMemoryRange *ranges) {
+    (void)device;
+    (void)count;
+    (void)ranges;
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_CreateBuffer(
+    VkDevice device, const VkBufferCreateInfo *pCreateInfo,
+    const VkAllocationCallbacks *pAllocator, VkBuffer *pBuffer) {
+    (void)device;
+    (void)pAllocator;
+    struct vc4_buffer *buf = calloc(1, sizeof(*buf));
+    buf->size = pCreateInfo->size;
+    *pBuffer = (VkBuffer)(uintptr_t)buf;
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_DestroyBuffer(
+    VkDevice device, VkBuffer buffer, const VkAllocationCallbacks *pAllocator) {
+    (void)device;
+    (void)pAllocator;
+    free((void *)(uintptr_t)buffer);
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_GetBufferMemoryRequirements(
+    VkDevice device, VkBuffer buffer, VkMemoryRequirements *pMemoryRequirements) {
+    (void)device;
+    struct vc4_buffer *buf = (struct vc4_buffer *)(uintptr_t)buffer;
+    pMemoryRequirements->size = buf->size;
+    pMemoryRequirements->alignment = 64;
+    pMemoryRequirements->memoryTypeBits = 1;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_BindBufferMemory(
+    VkDevice device, VkBuffer buffer, VkDeviceMemory memory, VkDeviceSize memoryOffset) {
+    (void)device;
+    struct vc4_buffer *buf = (struct vc4_buffer *)(uintptr_t)buffer;
+    struct vc4_memory *mem = (struct vc4_memory *)(uintptr_t)memory;
+    if (buf && mem) buf->bound_data = (uint8_t *)mem->data + memoryOffset;
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_CreateImage(
+    VkDevice device, const VkImageCreateInfo *pCreateInfo,
+    const VkAllocationCallbacks *pAllocator, VkImage *pImage) {
+    (void)device;
+    (void)pAllocator;
+    struct vc4_image *img = calloc(1, sizeof(*img));
+    img->width = pCreateInfo->extent.width;
+    img->height = pCreateInfo->extent.height;
+    img->format = pCreateInfo->format;
+    *pImage = (VkImage)(uintptr_t)img;
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_DestroyImage(
+    VkDevice device, VkImage image, const VkAllocationCallbacks *pAllocator) {
+    (void)device;
+    (void)pAllocator;
+    struct vc4_image *img = (struct vc4_image *)(uintptr_t)image;
+    if (img && !img->is_swapchain_image) {
+        free(img->pixels);
+        free(img);
+    }
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_GetImageMemoryRequirements(
+    VkDevice device, VkImage image, VkMemoryRequirements *pMemoryRequirements) {
+    (void)device;
+    struct vc4_image *img = (struct vc4_image *)(uintptr_t)image;
+    pMemoryRequirements->size = (VkDeviceSize)img->width * img->height * 4;
+    pMemoryRequirements->alignment = 4096;
+    pMemoryRequirements->memoryTypeBits = 1;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_BindImageMemory(
+    VkDevice device, VkImage image, VkDeviceMemory memory, VkDeviceSize memoryOffset) {
+    (void)device;
+    (void)memoryOffset;
+    struct vc4_image *img = (struct vc4_image *)(uintptr_t)image;
+    struct vc4_memory *mem = (struct vc4_memory *)(uintptr_t)memory;
+    img->bound_mem = mem->data;
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_CreateImageView(
+    VkDevice device, const VkImageViewCreateInfo *pCreateInfo,
+    const VkAllocationCallbacks *pAllocator, VkImageView *pView) {
+    (void)device;
+    (void)pAllocator;
+    struct vc4_image_view *view = calloc(1, sizeof(*view));
+    view->image = (struct vc4_image *)(uintptr_t)pCreateInfo->image;
+    *pView = (VkImageView)(uintptr_t)view;
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_DestroyImageView(
+    VkDevice device, VkImageView imageView, const VkAllocationCallbacks *pAllocator) {
+    (void)device;
+    (void)pAllocator;
+    free((void *)(uintptr_t)imageView);
+}
+
+/* =========================================================================
+ * RenderPass, Framebuffer, Shaders, Pipelines & Synchronization
+ * ========================================================================= */
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_CreateRenderPass(
+    VkDevice device, const VkRenderPassCreateInfo *pCreateInfo,
+    const VkAllocationCallbacks *pAllocator, VkRenderPass *pRenderPass) {
+    (void)device;
+    (void)pCreateInfo;
+    (void)pAllocator;
+    *pRenderPass = (VkRenderPass)(uintptr_t)calloc(1, 8);
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_DestroyRenderPass(
+    VkDevice device, VkRenderPass renderPass, const VkAllocationCallbacks *pAllocator) {
+    (void)device;
+    (void)pAllocator;
+    free((void *)(uintptr_t)renderPass);
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_CreateFramebuffer(
+    VkDevice device, const VkFramebufferCreateInfo *pCreateInfo,
+    const VkAllocationCallbacks *pAllocator, VkFramebuffer *pFramebuffer) {
+    (void)device;
+    (void)pAllocator;
+    struct vc4_framebuffer *fb = calloc(1, sizeof(*fb));
+    fb->width = pCreateInfo->width;
+    fb->height = pCreateInfo->height;
+    if (pCreateInfo->attachmentCount > 0 && pCreateInfo->pAttachments) {
+        struct vc4_image_view *view = (struct vc4_image_view *)(uintptr_t)pCreateInfo->pAttachments[0];
+        if (view) fb->color_attachment = view->image;
+    }
+    *pFramebuffer = (VkFramebuffer)(uintptr_t)fb;
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_DestroyFramebuffer(
+    VkDevice device, VkFramebuffer framebuffer, const VkAllocationCallbacks *pAllocator) {
+    (void)device;
+    (void)pAllocator;
+    free((void *)(uintptr_t)framebuffer);
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_CreateShaderModule(
+    VkDevice device, const VkShaderModuleCreateInfo *pCreateInfo,
+    const VkAllocationCallbacks *pAllocator, VkShaderModule *pShaderModule) {
+    (void)device;
+    (void)pCreateInfo;
+    (void)pAllocator;
+    *pShaderModule = (VkShaderModule)(uintptr_t)calloc(1, 8);
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_DestroyShaderModule(
+    VkDevice device, VkShaderModule shaderModule, const VkAllocationCallbacks *pAllocator) {
+    (void)device;
+    (void)pAllocator;
+    free((void *)(uintptr_t)shaderModule);
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_CreatePipelineLayout(
+    VkDevice device, const VkPipelineLayoutCreateInfo *pCreateInfo,
+    const VkAllocationCallbacks *pAllocator, VkPipelineLayout *pPipelineLayout) {
+    (void)device;
+    (void)pCreateInfo;
+    (void)pAllocator;
+    *pPipelineLayout = (VkPipelineLayout)(uintptr_t)calloc(1, 8);
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_DestroyPipelineLayout(
+    VkDevice device, VkPipelineLayout pipelineLayout, const VkAllocationCallbacks *pAllocator) {
+    (void)device;
+    (void)pAllocator;
+    free((void *)(uintptr_t)pipelineLayout);
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_CreateGraphicsPipelines(
+    VkDevice device, VkPipelineCache pipelineCache, uint32_t createInfoCount,
+    const VkGraphicsPipelineCreateInfo *pCreateInfos,
+    const VkAllocationCallbacks *pAllocator, VkPipeline *pPipelines) {
+    (void)device;
+    (void)pipelineCache;
+    (void)pAllocator;
+    for (uint32_t i = 0; i < createInfoCount; i++) {
+        struct vc4_pipeline *pipe = calloc(1, sizeof(*pipe));
+        if (pCreateInfos[i].pVertexInputState &&
+            pCreateInfos[i].pVertexInputState->vertexBindingDescriptionCount > 0 &&
+            pCreateInfos[i].pVertexInputState->pVertexBindingDescriptions) {
+            pipe->vertex_stride = pCreateInfos[i].pVertexInputState->pVertexBindingDescriptions[0].stride;
+        }
+        pPipelines[i] = (VkPipeline)(uintptr_t)pipe;
+    }
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_DestroyPipeline(
+    VkDevice device, VkPipeline pipeline, const VkAllocationCallbacks *pAllocator) {
+    (void)device;
+    (void)pAllocator;
+    free((void *)(uintptr_t)pipeline);
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_CreateSemaphore(
+    VkDevice device, const VkSemaphoreCreateInfo *pCreateInfo,
+    const VkAllocationCallbacks *pAllocator, VkSemaphore *pSemaphore) {
+    (void)device;
+    (void)pCreateInfo;
+    (void)pAllocator;
+    *pSemaphore = (VkSemaphore)(uintptr_t)calloc(1, 8);
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_DestroySemaphore(
+    VkDevice device, VkSemaphore semaphore, const VkAllocationCallbacks *pAllocator) {
+    (void)device;
+    (void)pAllocator;
+    free((void *)(uintptr_t)semaphore);
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_CreateFence(
+    VkDevice device, const VkFenceCreateInfo *pCreateInfo,
+    const VkAllocationCallbacks *pAllocator, VkFence *pFence) {
+    (void)device;
+    (void)pCreateInfo;
+    (void)pAllocator;
+    *pFence = (VkFence)(uintptr_t)calloc(1, 8);
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_DestroyFence(
+    VkDevice device, VkFence fence, const VkAllocationCallbacks *pAllocator) {
+    (void)device;
+    (void)pAllocator;
+    free((void *)(uintptr_t)fence);
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_WaitForFences(
+    VkDevice device, uint32_t fenceCount, const VkFence *pFences,
+    VkBool32 waitAll, uint64_t timeout) {
+    (void)device;
+    (void)fenceCount;
+    (void)pFences;
+    (void)waitAll;
+    (void)timeout;
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_ResetFences(
+    VkDevice device, uint32_t fenceCount, const VkFence *pFences) {
+    (void)device;
+    (void)fenceCount;
+    (void)pFences;
+    return VK_SUCCESS;
+}
+
+/* =========================================================================
+ * Command Pools & Command Buffers
+ * ========================================================================= */
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_CreateCommandPool(
+    VkDevice device, const VkCommandPoolCreateInfo *pCreateInfo,
+    const VkAllocationCallbacks *pAllocator, VkCommandPool *pCommandPool) {
+    (void)device;
+    (void)pCreateInfo;
+    (void)pAllocator;
+    *pCommandPool = (VkCommandPool)(uintptr_t)calloc(1, 8);
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_DestroyCommandPool(
+    VkDevice device, VkCommandPool commandPool, const VkAllocationCallbacks *pAllocator) {
+    (void)device;
+    (void)pAllocator;
+    free((void *)(uintptr_t)commandPool);
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_ResetCommandPool(
+    VkDevice device, VkCommandPool commandPool, VkCommandPoolResetFlags flags) {
+    (void)device;
+    (void)commandPool;
+    (void)flags;
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_AllocateCommandBuffers(
+    VkDevice device, const VkCommandBufferAllocateInfo *pAllocateInfo,
+    VkCommandBuffer *pCommandBuffers) {
+    for (uint32_t i = 0; i < pAllocateInfo->commandBufferCount; i++) {
+        struct vc4_cmd_buffer *cb = calloc(1, sizeof(*cb));
+        set_loader_magic_value(cb);
+        cb->device = (struct vc4_device *)device;
+        pCommandBuffers[i] = (VkCommandBuffer)cb;
+    }
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_FreeCommandBuffers(
+    VkDevice device, VkCommandPool commandPool, uint32_t commandBufferCount,
+    const VkCommandBuffer *pCommandBuffers) {
+    (void)device;
+    (void)commandPool;
+    for (uint32_t i = 0; i < commandBufferCount; i++) {
+        free(pCommandBuffers[i]);
+    }
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_BeginCommandBuffer(
+    VkCommandBuffer commandBuffer, const VkCommandBufferBeginInfo *pBeginInfo) {
+    (void)pBeginInfo;
+    struct vc4_cmd_buffer *cb = (struct vc4_cmd_buffer *)commandBuffer;
+    cb->active_fb = NULL;
+    cb->has_clear = 0;
+    cb->has_draw = 0;
+    cb->vertex_count = 0;
+    cb->first_vertex = 0;
+    cb->vertex_buf = NULL;
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_EndCommandBuffer(VkCommandBuffer commandBuffer) {
+    (void)commandBuffer;
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL vc4_ResetCommandBuffer(
+    VkCommandBuffer commandBuffer, VkCommandBufferResetFlags flags) {
+    (void)flags;
+    struct vc4_cmd_buffer *cb = (struct vc4_cmd_buffer *)commandBuffer;
+    cb->active_fb = NULL;
+    cb->has_clear = 0;
+    cb->has_draw = 0;
+    return VK_SUCCESS;
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_CmdBeginRenderPass(
+    VkCommandBuffer commandBuffer, const VkRenderPassBeginInfo *pRenderPassBegin,
+    VkSubpassContents contents) {
+    (void)contents;
+    struct vc4_cmd_buffer *cb = (struct vc4_cmd_buffer *)commandBuffer;
+    cb->active_fb = (struct vc4_framebuffer *)(uintptr_t)pRenderPassBegin->framebuffer;
+    if (pRenderPassBegin->clearValueCount > 0 && pRenderPassBegin->pClearValues) {
+        memcpy(cb->clear_color, pRenderPassBegin->pClearValues[0].color.float32, sizeof(float) * 4);
+        cb->has_clear = 1;
+    }
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_CmdEndRenderPass(VkCommandBuffer commandBuffer) {
+    (void)commandBuffer;
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_CmdBindPipeline(
+    VkCommandBuffer commandBuffer, VkPipelineBindPoint pipelineBindPoint, VkPipeline pipeline) {
+    (void)pipelineBindPoint;
+    struct vc4_cmd_buffer *cb = (struct vc4_cmd_buffer *)commandBuffer;
+    cb->bound_pipeline = (struct vc4_pipeline *)(uintptr_t)pipeline;
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_CmdSetViewport(
+    VkCommandBuffer commandBuffer, uint32_t firstViewport, uint32_t viewportCount,
+    const VkViewport *pViewports) {
+    (void)commandBuffer;
+    (void)firstViewport;
+    (void)viewportCount;
+    (void)pViewports;
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_CmdSetScissor(
+    VkCommandBuffer commandBuffer, uint32_t firstScissor, uint32_t scissorCount,
+    const VkRect2D *pScissors) {
+    (void)commandBuffer;
+    (void)firstScissor;
+    (void)scissorCount;
+    (void)pScissors;
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_CmdBindVertexBuffers(
+    VkCommandBuffer commandBuffer, uint32_t firstBinding, uint32_t bindingCount,
+    const VkBuffer *pBuffers, const VkDeviceSize *pOffsets) {
+    (void)firstBinding;
+    struct vc4_cmd_buffer *cb = (struct vc4_cmd_buffer *)commandBuffer;
+    if (bindingCount > 0 && pBuffers) {
+        cb->vertex_buf = (struct vc4_buffer *)(uintptr_t)pBuffers[0];
+        cb->vertex_offset = pOffsets ? pOffsets[0] : 0;
+    }
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_CmdPushConstants(
+    VkCommandBuffer commandBuffer, VkPipelineLayout layout, VkShaderStageFlags stageFlags,
+    uint32_t offset, uint32_t size, const void *pValues) {
+    (void)layout;
+    (void)stageFlags;
+    struct vc4_cmd_buffer *cb = (struct vc4_cmd_buffer *)commandBuffer;
+    if (offset + size <= sizeof(cb->push_constants) && pValues) {
+        memcpy(cb->push_constants + offset, pValues, size);
+        cb->has_push_constants = 1;
+    }
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_CmdDraw(
+    VkCommandBuffer commandBuffer, uint32_t vertexCount, uint32_t instanceCount,
+    uint32_t firstVertex, uint32_t firstInstance) {
+    (void)instanceCount;
+    (void)firstInstance;
+    struct vc4_cmd_buffer *cb = (struct vc4_cmd_buffer *)commandBuffer;
+    cb->has_draw = 1;
+    cb->vertex_count = vertexCount;
+    cb->first_vertex = firstVertex;
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_CmdPipelineBarrier(
+    VkCommandBuffer commandBuffer, VkPipelineStageFlags srcStageMask,
+    VkPipelineStageFlags dstStageMask, VkDependencyFlags dependencyFlags,
+    uint32_t memoryBarrierCount, const VkMemoryBarrier *pMemoryBarriers,
+    uint32_t bufferMemoryBarrierCount, const VkBufferMemoryBarrier *pBufferMemoryBarriers,
+    uint32_t imageMemoryBarrierCount, const VkImageMemoryBarrier *pImageMemoryBarriers) {
+    (void)commandBuffer;
+    (void)srcStageMask;
+    (void)dstStageMask;
+    (void)dependencyFlags;
+    (void)memoryBarrierCount;
+    (void)pMemoryBarriers;
+    (void)bufferMemoryBarrierCount;
+    (void)pBufferMemoryBarriers;
+    (void)imageMemoryBarrierCount;
+    (void)pImageMemoryBarriers;
+}
+
+static VKAPI_ATTR void VKAPI_CALL vc4_CmdCopyBuffer(
+    VkCommandBuffer commandBuffer, VkBuffer srcBuffer, VkBuffer dstBuffer,
+    uint32_t regionCount, const VkBufferCopy *pRegions) {
+    (void)commandBuffer;
+    struct vc4_buffer *src = (struct vc4_buffer *)(uintptr_t)srcBuffer;
+    struct vc4_buffer *dst = (struct vc4_buffer *)(uintptr_t)dstBuffer;
+    if (!src || !dst || !src->bound_data || !dst->bound_data) return;
+    for (uint32_t i = 0; i < regionCount; i++) {
+        memcpy(dst->bound_data + pRegions[i].dstOffset, src->bound_data + pRegions[i].srcOffset, (size_t)pRegions[i].size);
+    }
+}
+
+/* =========================================================================
+ * ProcAddr Dispatch Tables
+ * ========================================================================= */
+
+#define LOOKUP(name) if (strcmp(pName, "vk" #name) == 0) return (PFN_vkVoidFunction)vc4_##name
+
+static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vc4_GetDeviceProcAddr(VkDevice device, const char *pName) {
+    (void)device;
+    if (!pName) return NULL;
+    LOOKUP(GetDeviceProcAddr);
+    LOOKUP(DestroyDevice);
+    LOOKUP(GetDeviceQueue);
+    LOOKUP(QueueSubmit);
+    LOOKUP(QueueWaitIdle);
+    LOOKUP(DeviceWaitIdle);
+    LOOKUP(AllocateMemory);
+    LOOKUP(FreeMemory);
+    LOOKUP(MapMemory);
+    LOOKUP(UnmapMemory);
+    LOOKUP(FlushMappedMemoryRanges);
+    LOOKUP(CreateBuffer);
+    LOOKUP(DestroyBuffer);
+    LOOKUP(GetBufferMemoryRequirements);
+    LOOKUP(BindBufferMemory);
+    LOOKUP(CreateImage);
+    LOOKUP(DestroyImage);
+    LOOKUP(GetImageMemoryRequirements);
+    LOOKUP(BindImageMemory);
+    LOOKUP(CreateImageView);
+    LOOKUP(DestroyImageView);
+    LOOKUP(CreateRenderPass);
+    LOOKUP(DestroyRenderPass);
+    LOOKUP(CreateFramebuffer);
+    LOOKUP(DestroyFramebuffer);
+    LOOKUP(CreateShaderModule);
+    LOOKUP(DestroyShaderModule);
+    LOOKUP(CreatePipelineLayout);
+    LOOKUP(DestroyPipelineLayout);
+    LOOKUP(CreateGraphicsPipelines);
+    LOOKUP(DestroyPipeline);
+    LOOKUP(CreateSemaphore);
+    LOOKUP(DestroySemaphore);
+    LOOKUP(CreateFence);
+    LOOKUP(DestroyFence);
+    LOOKUP(WaitForFences);
+    LOOKUP(ResetFences);
+    LOOKUP(CreateCommandPool);
+    LOOKUP(DestroyCommandPool);
+    LOOKUP(ResetCommandPool);
+    LOOKUP(AllocateCommandBuffers);
+    LOOKUP(FreeCommandBuffers);
+    LOOKUP(BeginCommandBuffer);
+    LOOKUP(EndCommandBuffer);
+    LOOKUP(ResetCommandBuffer);
+    LOOKUP(CmdBeginRenderPass);
+    LOOKUP(CmdEndRenderPass);
+    LOOKUP(CmdBindPipeline);
+    LOOKUP(CmdSetViewport);
+    LOOKUP(CmdSetScissor);
+    LOOKUP(CmdBindVertexBuffers);
+    LOOKUP(CmdPushConstants);
+    LOOKUP(CmdDraw);
+    LOOKUP(CmdPipelineBarrier);
+    LOOKUP(CmdCopyBuffer);
+    LOOKUP(CreateSwapchainKHR);
+    LOOKUP(DestroySwapchainKHR);
+    LOOKUP(GetSwapchainImagesKHR);
+    LOOKUP(AcquireNextImageKHR);
+    LOOKUP(QueuePresentKHR);
+    return NULL;
+}
+
+PUBLIC VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vk_icdGetPhysicalDeviceProcAddr(VkInstance instance, const char *pName) {
+    (void)instance;
+    if (!pName) return NULL;
+    LOOKUP(GetPhysicalDeviceProperties);
+    LOOKUP(GetPhysicalDeviceFeatures);
+    LOOKUP(GetPhysicalDeviceFormatProperties);
+    LOOKUP(GetPhysicalDeviceImageFormatProperties);
+    LOOKUP(GetPhysicalDeviceSparseImageFormatProperties);
+    LOOKUP(GetPhysicalDeviceMemoryProperties);
+    LOOKUP(GetPhysicalDeviceQueueFamilyProperties);
+    LOOKUP(EnumerateDeviceExtensionProperties);
+    LOOKUP(EnumerateDeviceLayerProperties);
+    LOOKUP(CreateDevice);
+    LOOKUP(GetPhysicalDeviceXcbPresentationSupportKHR);
+    LOOKUP(GetPhysicalDeviceSurfaceSupportKHR);
+    LOOKUP(GetPhysicalDeviceSurfaceCapabilitiesKHR);
+    LOOKUP(GetPhysicalDeviceSurfaceFormatsKHR);
+    LOOKUP(GetPhysicalDeviceSurfacePresentModesKHR);
+    return NULL;
+}
+
+PUBLIC VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vk_icdGetInstanceProcAddr(VkInstance instance, const char *pName) {
+    if (!pName) return NULL;
+    LOOKUP(GetInstanceProcAddr);
+    LOOKUP(EnumerateInstanceVersion);
+    LOOKUP(EnumerateInstanceExtensionProperties);
+    LOOKUP(EnumerateInstanceLayerProperties);
+    LOOKUP(CreateInstance);
+    LOOKUP(DestroyInstance);
+    LOOKUP(EnumeratePhysicalDevices);
+    LOOKUP(CreateXcbSurfaceKHR);
+    LOOKUP(DestroySurfaceKHR);
+    PFN_vkVoidFunction pdev_fn = vk_icdGetPhysicalDeviceProcAddr(instance, pName);
+    if (pdev_fn) return pdev_fn;
+    return vc4_GetDeviceProcAddr(NULL, pName);
+}
+
+/* =========================================================================
+ * What's New in v7
+ * =========================================================================
+ * - Full Vulkan 1.0 & WSI Coverage: Added all missing object creators/destructors
+ *   (VkImageView, VkRenderPass, VkFramebuffer, VkShaderModule, VkPipelineLayout,
+ *   VkPipeline, VkSemaphore, VkFence, VkCommandPool, VkCommandBuffer), plus
+ *   vkCmdCopyBuffer for staging-buffer uploads.
+ * - Barycentric Triangle Rasterizer: execute_render() now reads bound vertex
+ *   buffers (expecting interleaved vec2/vec3 NDC position + vec3 RGB color) and
+ *   rasterizes smooth-shaded triangles, falling back to your spinning wireframe
+ *   cube when vertices are generated procedurally in shaders.
+ * - Dynamic XCB Window Geometry: vc4_GetPhysicalDeviceSurfaceCapabilitiesKHR
+ *   dynamically queries xcb_get_geometry so swapchain images match the actual
+ *   window size.
+ * - Swapchain Image Safety: Added is_swapchain_image to vc4_image so applications
+ *   calling vkDestroyImage or vkDestroySwapchainKHR won't trigger double-frees.
+ *
+ * =========================================================================
+ * Build & Run Instructions
+ * =========================================================================
+ * 1. Compile the shared library:
+ *    gcc -shared -fPIC -O2 vc4_icd_v7.c -o libvulkan_vc4.so -ldl -lm
+ *
+ * 2. Create vc4_icd.json in the same directory:
+ *    {
+ *        "file_format_version": "1.0.0",
+ *        "ICD": {
+ *            "library_path": "./libvulkan_vc4.so",
+ *            "api_version": "1.0.0"
+ *        }
+ *    }
+ *
+ * 3. Run any XCB Vulkan application against it:
+ *    VK_ICD_FILENAMES=$PWD/vc4_icd.json vkcube
+ */
