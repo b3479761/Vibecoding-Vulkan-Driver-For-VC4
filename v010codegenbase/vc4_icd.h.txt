@@ -5,7 +5,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifndef VK_USE_PLATFORM_XCB_KHR
 #define VK_USE_PLATFORM_XCB_KHR
+#endif
 #include <vulkan/vk_icd.h>
 #include <vulkan/vulkan.h>
 #include <xcb/xcb.h>
