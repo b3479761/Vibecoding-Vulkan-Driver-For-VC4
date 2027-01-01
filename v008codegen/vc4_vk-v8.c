@@ -1698,7 +1698,9 @@ PUBLIC VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vk_icdGetPhysicalDeviceProcAddr(
 PUBLIC VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vk_icdGetInstanceProcAddr(VkInstance instance, const char *pName) {
     if (!pName) return NULL;
 
-    LOOKUP(GetInstanceProcAddr);
+if (strcmp(pName, "vkGetInstanceProcAddr") == 0) {
+    return (PFN_vkVoidFunction)vk_icdGetInstanceProcAddr;
+}
     LOOKUP(EnumerateInstanceVersion);
     LOOKUP(EnumerateInstanceExtensionProperties);
     LOOKUP(EnumerateInstanceLayerProperties);
