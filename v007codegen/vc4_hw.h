@@ -1,4 +1,3 @@
-
 #ifndef VC4_HW_H
 #define VC4_HW_H
 
@@ -13,7 +12,6 @@
 
 /* =========================================================================
  * Self-Contained Linux DRM & Broadcom VC4 UAPI Definitions
- * (Allows compiling without external libdrm-dev headers if needed)
  * ========================================================================= */
 
 #define DRM_IOCTL_BASE                  'd'
@@ -110,44 +108,29 @@ struct drm_vc4_submit_cl {
  * VideoCore IV Control List (CL) Opcodes & Packet Helpers
  * ========================================================================= */
 
-#define VC4_PACKET_HALT                                         0
-#define VC4_PACKET_NOP                                          1
-#define VC4_PACKET_FLUSH                                        4
-#define VC4_PACKET_FLUSH_ALL                                    5
-#define VC4_PACKET_START_TILE_BINNING                           6
-#define VC4_PACKET_INCREMENT_SEMAPHORE                          7
-#define VC4_PACKET_WAIT_ON_SEMAPHORE                            8
-#define VC4_PACKET_BRANCH                                       16
-#define VC4_PACKET_BRANCH_TO_SUB_LIST                           17
-#define VC4_PACKET_RETURN_FROM_SUB_LIST                         18
-#define VC4_PACKET_STORE_MULTI_SAMPLE_RESOLVED_TILE_COLOR_BUFFER 24
+#define VC4_PACKET_HALT                                              0
+#define VC4_PACKET_NOP                                               1
+#define VC4_PACKET_FLUSH                                             4
+#define VC4_PACKET_FLUSH_ALL                                         5
+#define VC4_PACKET_START_TILE_BINNING                                6
+#define VC4_PACKET_STORE_MULTI_SAMPLE_RESOLVED_TILE_COLOR_BUFFER     24
 #define VC4_PACKET_STORE_MULTI_SAMPLE_RESOLVED_TILE_COLOR_BUFFER_EXT 25
-#define VC4_PACKET_STORE_TILE_BUFFER_GENERAL                    28
-#define VC4_PACKET_LOAD_TILE_BUFFER_GENERAL                     29
-#define VC4_PACKET_GL_INDEXED_PRIMITIVE                         32
-#define VC4_PACKET_GL_ARRAY_PRIMITIVE                           33
-#define VC4_PACKET_PRIMITIVE_LIST_FORMAT                        56
-#define VC4_PACKET_GL_SHADER_STATE                              64
-#define VC4_PACKET_CONFIGURATION_BITS                           96
-#define VC4_PACKET_FLAT_SHADE_FLAGS                             97
-#define VC4_PACKET_POINT_SIZE                                   98
-#define VC4_PACKET_LINE_WIDTH                                   99
-#define VC4_PACKET_RHT_X_BOUNDARY                               100
-#define VC4_PACKET_DEPTH_OFFSET                                 101
-#define VC4_PACKET_CLIP_WINDOW                                  102
-#define VC4_PACKET_VIEWPORT_OFFSET                              103
-#define VC4_PACKET_Z_MIN_AND_MAX_CLIPPING_PLANES                104
-#define VC4_PACKET_CLIPPER_XY_SCALING                           105
-#define VC4_PACKET_CLIPPER_Z_SCALING                            106
-#define VC4_PACKET_TILE_BINNING_MODE_CONFIG                     112
-#define VC4_PACKET_TILE_RENDERING_MODE_CONFIG                   113
-#define VC4_PACKET_CLEAR_COLORS                                 114
-#define VC4_PACKET_TILE_COORDINATES                             115
+#define VC4_PACKET_GL_ARRAY_PRIMITIVE                                33
+#define VC4_PACKET_PRIMITIVE_LIST_FORMAT                             56
+#define VC4_PACKET_GL_SHADER_STATE                                   64
+#define VC4_PACKET_CONFIGURATION_BITS                                96
+#define VC4_PACKET_CLIP_WINDOW                                       102
+#define VC4_PACKET_VIEWPORT_OFFSET                                   103
+#define VC4_PACKET_CLIPPER_XY_SCALING                                105
+#define VC4_PACKET_CLIPPER_Z_SCALING                                 106
+#define VC4_PACKET_TILE_BINNING_MODE_CONFIG                          112
+#define VC4_PACKET_TILE_RENDERING_MODE_CONFIG                        113
+#define VC4_PACKET_CLEAR_COLORS                                      114
+#define VC4_PACKET_TILE_COORDINATES                                  115
 
-/* RCL Surface format constants */
-#define VC4_RENDER_CONFIG_FORMAT_RGBA8888                       1
-#define VC4_TILING_FORMAT_LINEAR                                0
-#define VC4_TILING_FORMAT_T                                     1
+#define VC4_RENDER_CONFIG_FORMAT_RGBA8888                            1
+#define VC4_TILING_FORMAT_LINEAR                                     0
+#define VC4_TILING_FORMAT_T                                          1
 
 struct vc4_cl_builder {
     uint8_t *buf;
@@ -180,16 +163,14 @@ static inline void cl_emit_f32(struct vc4_cl_builder *cl, float v) {
 }
 
 /* =========================================================================
- * Minimal VC4 QPU Microcode (Passthrough Vertex/Coord & Solid/Vertex Frag)
+ * Minimal VC4 QPU Microcode (Passthrough VS & Solid Color FS)
  * ========================================================================= */
 
-/* Basic VC4 QPU instruction words (64-bit little-endian):
- * Passthrough coordinate/vertex shader + fragment shader that writes r0 to tlbc */
 static const uint64_t vc4_passthrough_vs_qpu[] = {
-    0x15827d8010020827ULL, /* mov r0, vpm (read X) */
-    0x15827d8010020867ULL, /* mov r1, vpm (read Y) */
-    0x15827d80100208a7ULL, /* mov r2, vpm (read Z) */
-    0x15827d80100208e7ULL, /* mov r3, vpm (read W) */
+    0x15827d8010020827ULL, /* mov r0, vpm (X) */
+    0x15827d8010020867ULL, /* mov r1, vpm (Y) */
+    0x15827d80100208a7ULL, /* mov r2, vpm (Z) */
+    0x15827d80100208e7ULL, /* mov r3, vpm (W) */
     0x159c1fc010020ba7ULL, /* mov vw_setup, ... */
     0x15800d8010020c27ULL, /* mov vpm, r0 */
     0x15801d8010020c27ULL, /* mov vpm, r1 */
@@ -197,13 +178,13 @@ static const uint64_t vc4_passthrough_vs_qpu[] = {
     0x15803d8010020c27ULL, /* mov vpm, r3 */
     0x30000000100009e7ULL, /* thrend */
     0x009e7000100009e7ULL, /* nop */
-    0x009e7000100009e7ULL, /* nop (scoreboard unlock) */
+    0x009e7000100009e7ULL, /* nop */
 };
 
 static const uint64_t vc4_solid_fs_qpu[] = {
-    0x15827d8010020827ULL, /* mov r0, unif (read RGBA color uniform) */
+    0x15827d8010020827ULL, /* mov r0, unif (RGBA color) */
     0x30000000100009e7ULL, /* thrend */
-    0x15800d8010020b27ULL, /* mov tlbc, r0 (write color to tile buffer) */
+    0x15800d8010020b27ULL, /* mov tlbc, r0 */
     0x009e7000100009e7ULL, /* nop */
 };
 
@@ -247,7 +228,6 @@ static inline int vc4_bo_alloc(int drm_fd, uint32_t size, struct vc4_bo *bo) {
         }
     }
 
-    /* Fallback to host heap memory when /dev/dri is unavailable */
     bo->map = calloc(1, bo->size);
     bo->is_drm = 0;
     return bo->map ? 0 : -1;
@@ -269,11 +249,12 @@ static inline void vc4_bo_free(int drm_fd, struct vc4_bo *bo) {
     if (!bo || !bo->map) return;
     if (bo->is_drm && drm_fd >= 0) {
         munmap(bo->map, bo->size);
-struct drm_gem_close close_req = { .handle = bo->handle };
-ioctl(drm_fd, DRM_IOCTL_GEM_CLOSE, &close_req);
-} else {
-free(bo->map);
+        struct drm_gem_close close_req = { .handle = bo->handle };
+        ioctl(drm_fd, DRM_IOCTL_GEM_CLOSE, &close_req);
+    } else {
+        free(bo->map);
+    }
+    memset(bo, 0, sizeof(*bo));
 }
-memset(bo, 0, sizeof(*bo));
-}
+
 #endif /* VC4_HW_H */
