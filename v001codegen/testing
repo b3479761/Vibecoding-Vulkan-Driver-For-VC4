@@ -1,1 +1,17 @@
 
+
+3. Compile and Run
+
+Run these commands in your terminal:
+bash
+gcc -shared -fPIC -O2 -Wall -Wextra vc4_vk.c \
+  -I/home/pi/Vibecoding-Vulkan-Driver-For-VC4/usr/include \
+  -I/home/pi/Vibecoding-Vulkan-Driver-For-VC4/usr/include/libdrm \
+  -o libvulkan_vc4.so
+
+VK_ICD_FILENAMES=$PWD/vc4_vk_icd.json vulkaninfo --summary
+VK_ICD_FILENAMES=$PWD/vc4_vk_icd.json vkcube
+Use code with caution.
+(Note: To run vkcube in UserLAnd, ensure you have an X11 server or VNC session running with DISPLAY=:0 or DISPLAY=:1 exported, or pass --validate / WSI flags depending on your vkcube build.)
+Once vkcube launches with this skeleton, let me know if you want to:
+Wire up software pixel blitting (xcb_put_image) in vc4_QueuePresentKHR so the clear color visibly renders in the X11 windowConnect real Broadcom VC4 DRM ioctls (DRM_IOCTL_VC4_CREATE_BO, DRM_IOCTL_VC4_SUBMIT_CL) to render on Raspberry Pi hardware
