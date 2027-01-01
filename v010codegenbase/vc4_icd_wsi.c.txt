@@ -2,10 +2,44 @@
 #include <stdlib.h>
 #include <string.h>
 
+VKAPI_ATTR VkResult VKAPI_CALL vc4_CreateXcbSurfaceKHR(
+    VkInstance instance, const VkXcbSurfaceCreateInfoKHR *pCreateInfo,
+    const VkAllocationCallbacks *pAllocator, VkSurfaceKHR *pSurface) {
+    (void)instance; (void)pAllocator;
+    if (!pCreateInfo || !pCreateInfo->connection || !pCreateInfo->window)
+        return VK_ERROR_INITIALIZATION_FAILED;
+
+    struct vc4_surface *surf = calloc(1, sizeof(*surf));
+    if (!surf) return VK_ERROR_OUT_OF_HOST_MEMORY;
+
+    surf->base.platform = VK_ICD_WSI_PLATFORM_XCB;
+    surf->connection = pCreateInfo->connection;
+    surf->window = pCreateInfo->window;
+    surf->gc = xcb_generate_id(surf->connection);
+    xcb_create_gc(surf->connection, surf->gc, surf->window, 0, NULL);
+    xcb_flush(surf->connection);
+
+    *pSurface = (VkSurfaceKHR)(uintptr_t)surf;
+    return VK_SUCCESS;
+}
+
+VKAPI_ATTR VkBool32 VKAPI_CALL vc4_GetPhysicalDeviceXcbPresentationSupportKHR(
+    VkPhysicalDevice physicalDevice, uint32_t queueFamilyIndex,
+    xcb_connection_t *connection, xcb_visualid_t visual_id) {
+    (void)physicalDevice; (void)queueFamilyIndex; (void)visual_id;
+    return (connection != NULL && !xcb_connection_has_error(connection)) ? VK_TRUE : VK_FALSE;
+}
+
 VKAPI_ATTR void VKAPI_CALL vc4_DestroySurfaceKHR(
     VkInstance instance, VkSurfaceKHR surface, const VkAllocationCallbacks *pAllocator) {
     (void)instance; (void)pAllocator;
-    free((void *)(uintptr_t)surface);
+    struct vc4_surface *surf = (struct vc4_surface *)(uintptr_t)surface;
+    if (!surf) return;
+    if (surf->connection && surf->gc) {
+        xcb_free_gc(surf->connection, surf->gc);
+        xcb_flush(surf->connection);
+    }
+    free(surf);
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL vc4_GetPhysicalDeviceSurfaceSupportKHR(
@@ -21,6 +55,18 @@ VKAPI_ATTR VkResult VKAPI_CALL vc4_GetPhysicalDeviceSurfaceCapabilitiesKHR(
     struct vc4_surface *surf = (struct vc4_surface *)(uintptr_t)surface;
     uint32_t w = (surf && surf->width) ? surf->width : 800;
     uint32_t h = (surf && surf->height) ? surf->height : 600;
+
+    if (surf && surf->connection && surf->window) {
+        xcb_get_geometry_cookie_t cookie = xcb_get_geometry(surf->connection, surf->window);
+        xcb_get_geometry_reply_t *reply = xcb_get_geometry_reply(surf->connection, cookie, NULL);
+        if (reply) {
+            w = reply->width > 0 ? reply->width : 1;
+            h = reply->height > 0 ? reply->height : 1;
+            surf->width = w;
+            surf->height = h;
+            free(reply);
+        }
+    }
 
     memset(pSurfaceCapabilities, 0, sizeof(*pSurfaceCapabilities));
     pSurfaceCapabilities->minImageCount = 2;
@@ -132,22 +178,61 @@ VKAPI_ATTR VkResult VKAPI_CALL vc4_AcquireNextImageKHR(
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL vc4_QueuePresentKHR(VkQueue queue, const VkPresentInfoKHR *pPresentInfo) {
-    (void)queue; (void)pPresentInfo;
+    (void)queue;
+    if (!pPresentInfo) return VK_SUCCESS;
+
+    for (uint32_t i = 0; i < pPresentInfo->swapchainCount; i++) {
+        struct vc4_swapchain *sc = (struct vc4_swapchain *)(uintptr_t)pPresentInfo->pSwapchains[i];
+        uint32_t idx = pPresentInfo->pImageIndices[i];
+        if (!sc || !sc->surface || idx >= sc->image_count) continue;
+
+        struct vc4_surface *surf = sc->surface;
+        struct vc4_image *img = sc->images[idx];
+
+        if (surf->connection && surf->window && img && img->mem) {
+            /* Ensure your memory struct exposes the mapped CPU pointer (e.g., img->mem->mapped or map it here) */
+            void *pixels = NULL;
+            vc4_MapMemory((VkDevice)sc->device, (VkDeviceMemory)(uintptr_t)img->mem,
+                          0, VK_WHOLE_SIZE, 0, &pixels);
+            if (pixels) {
+                uint32_t data_len = img->stride * sc->extent.height;
+                xcb_put_image(
+                    surf->connection,
+                    XCB_IMAGE_FORMAT_Z_PIXMAP,
+                    surf->window,
+                    surf->gc,
+                    (uint16_t)sc->extent.width,
+                    (uint16_t)sc->extent.height,
+                    0, 0,       /* dst_x, dst_y */
+                    0,          /* left_pad */
+                    24,         /* depth (24-bit RGB in 32-bit B8G8R8A8 XCB ZPixmap) */
+                    data_len,
+                    (const uint8_t *)pixels
+                );
+                xcb_flush(surf->connection);
+            }
+        }
+        if (pPresentInfo->pResults) pPresentInfo->pResults[i] = VK_SUCCESS;
+    }
     return VK_SUCCESS;
 }
 
 #define RESOLVE_WSI(fn) if (strcmp(name, "vk" #fn) == 0) return (PFN_vkVoidFunction)vc4_##fn
 
 PFN_vkVoidFunction vc4_wsi_lookup_proc_addr(const char *name) {
+    RESOLVE_WSI(CreateXcbSurfaceKHR);
+    RESOLVE_WSI(GetPhysicalDeviceXcbPresentationSupportKHR);
     RESOLVE_WSI(DestroySurfaceKHR);
     RESOLVE_WSI(GetPhysicalDeviceSurfaceSupportKHR);
     RESOLVE_WSI(GetPhysicalDeviceSurfaceCapabilitiesKHR);
     RESOLVE_WSI(GetPhysicalDeviceSurfaceFormatsKHR);
-    RESOLVE_WSI(GetPhysicalDeviceSurfacePresentModesKHR);
-    RESOLVE_WSI(CreateSwapchainKHR);
-    RESOLVE_WSI(DestroySwapchainKHR);
-    RESOLVE_WSI(GetSwapchainImagesKHR);
-    RESOLVE_WSI(AcquireNextImageKHR);
-    RESOLVE_WSI(QueuePresentKHR);
-    return NULL;
+Use code with caution.
+
+RESOLVE_WSI(GetPhysicalDeviceSurfacePresentModesKHR);
+RESOLVE_WSI(CreateSwapchainKHR);
+RESOLVE_WSI(DestroySwapchainKHR);
+RESOLVE_WSI(GetSwapchainImagesKHR);
+RESOLVE_WSI(AcquireNextImageKHR);
+RESOLVE_WSI(QueuePresentKHR);
+return NULL;
 }
