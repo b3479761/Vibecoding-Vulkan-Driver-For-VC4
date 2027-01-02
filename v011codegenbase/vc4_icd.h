@@ -198,3 +198,121 @@ void vc4_cmd_add_bo(struct vc4_command_buffer *cmd, uint32_t handle);
 #endif
 
 #endif /* VC4_ICD_H */
+#include <sys/ioctl.h>
+
+/* Missing VC4 DRM IOCTL Command Numbers */
+#define DRM_VC4_SUBMIT_CL       0x00
+#define DRM_VC4_WAIT_SEQNO      0x01
+#define DRM_VC4_WAIT_BO         0x02
+#define DRM_VC4_CREATE_BO       0x03
+#define DRM_VC4_MMAP_BO         0x04
+#define DRM_VC4_CREATE_SHADER_BO 0x05
+
+#define DRM_IOCTL_VC4_SUBMIT_CL        _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_SUBMIT_CL, struct drm_vc4_submit_cl)
+#define DRM_IOCTL_VC4_WAIT_SEQNO       _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_WAIT_SEQNO, struct drm_vc4_wait_seqno)
+#define DRM_IOCTL_VC4_WAIT_BO          _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_WAIT_BO, struct drm_vc4_wait_bo)
+#define DRM_IOCTL_VC4_CREATE_BO        _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_CREATE_BO, struct drm_vc4_create_bo)
+#define DRM_IOCTL_VC4_MMAP_BO          _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_MMAP_BO, struct drm_vc4_mmap_bo)
+#define DRM_IOCTL_VC4_CREATE_SHADER_BO _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_CREATE_SHADER_BO, struct drm_vc4_create_shader_bo)
+
+struct drm_vc4_wait_seqno {
+    uint64_t seqno;
+    uint64_t timeout_ns;
+};
+
+struct drm_vc4_wait_bo {
+    uint32_t handle;
+    uint32_t pad;
+    uint64_t timeout_ns;
+};
+
+struct drm_vc4_create_shader_bo {
+    uint32_t size;
+    uint32_t flags;
+    uint64_t data;
+    uint32_t handle;
+    uint32_t pad;
+};
+#define VC4_MAX_VERTEX_ATTRIBS 8
+#define VC4_MAX_COLOR_ATTACHMENTS 1
+
+struct vc4_image_view {
+    struct vc4_image * image;
+    VkFormat format;
+    VkImageSubresourceRange subresource_range;
+};
+
+struct vc4_render_pass {
+    uint32_t attachment_count;
+    VkAttachmentDescription attachments[2]; /* Color + Depth/Stencil */
+};
+
+struct vc4_framebuffer {
+    struct vc4_render_pass * render_pass;
+    uint32_t attachment_count;
+    struct vc4_image_view * attachments[2];
+    uint32_t width;
+    uint32_t height;
+};
+
+struct vc4_pipeline_layout {
+    uint32_t set_layout_count;
+    struct vc4_descriptor_set_layout ** set_layouts;
+    uint32_t push_constant_range_count;
+};
+
+struct vc4_graphics_pipeline {
+    struct vc4_pipeline_layout * layout;
+    struct vc4_shader_module * vert_shader;
+    struct vc4_shader_module * frag_shader;
+    struct vc4_device_memory * shader_bo; /* Compiled QPU binary BO */
+    
+    /* Vertex input state */
+    uint32_t vertex_binding_stride;
+    uint32_t vertex_attrib_count;
+    VkVertexInputAttributeDescription vertex_attribs[VC4_MAX_VERTEX_ATTRIBS];
+
+    /* Fixed-function raster/blend state */
+    VkPrimitiveTopology topology;
+    VkViewport viewport;
+    VkRect2D scissor;
+    bool depth_test_enable;
+    bool depth_write_enable;
+    VkCompareOp depth_compare_op;
+    bool blend_enable;
+};
+struct vc4_descriptor_set_layout {
+    uint32_t binding_count;
+    VkDescriptorSetLayoutBinding * bindings;
+};
+
+struct vc4_descriptor_pool {
+    uint32_t max_sets;
+    uint32_t allocated_sets;
+};
+
+struct vc4_descriptor_set {
+    struct vc4_descriptor_set_layout * layout;
+    struct vc4_buffer * bound_ubo;
+    VkDeviceSize ubo_offset;
+    VkDeviceSize ubo_range;
+    struct vc4_image_view * bound_texture;
+};
+/* Add inside struct vc4_command_buffer */
+    uint8_t * shader_rec;
+    uint32_t shader_rec_size;
+    uint32_t shader_rec_count;
+    uint32_t * uniforms;
+    uint32_t uniforms_size;
+
+    struct vc4_render_pass * active_render_pass;
+    struct vc4_framebuffer * active_framebuffer;
+    struct vc4_graphics_pipeline * bound_pipeline;
+    struct vc4_descriptor_set * bound_descriptor_set;
+    struct vc4_image * depth_target;
+    float clear_depth;
+    uint8_t clear_stencil;
+
+/* Add to Cross-module dispatch declarations */
+PFN_vkVoidFunction vc4_pipeline_lookup_proc_addr(const char * name);
+
