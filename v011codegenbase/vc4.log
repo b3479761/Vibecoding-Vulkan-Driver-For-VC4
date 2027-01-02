@@ -1,0 +1,283 @@
+VK_ICD_FILENAMES=$PWD/vc4_vk_icd.json vulkaninfo
+==========
+VULKANINFO
+==========
+
+Vulkan Instance Version: 1.4.309
+
+
+Instance Extensions: count = 5
+==============================
+	VK_EXT_debug_report             : extension revision 10
+	VK_EXT_debug_utils              : extension revision 2
+	VK_KHR_portability_enumeration  : extension revision 1
+	VK_KHR_surface                  : extension revision 25
+	VK_LUNARG_direct_driver_loading : extension revision 1
+
+Layers: count = 3
+=================
+VK_LAYER_MANGOHUD_overlay_aarch64 (Vulkan Hud Overlay) Vulkan version 1.3.0, layer version 1:
+	Layer Extensions: count = 0
+	Devices: count = 1
+		GPU id = 0 (Broadcom VideoCore IV (VC4 ICD))
+		Layer-Device Extensions: count = 0
+
+VK_LAYER_MESA_device_select (Linux device selection layer) Vulkan version 1.4.303, layer version 1:
+	Layer Extensions: count = 0
+	Devices: count = 1
+		GPU id = 0 (Broadcom VideoCore IV (VC4 ICD))
+		Layer-Device Extensions: count = 0
+
+VK_LAYER_MESA_overlay (Mesa Overlay layer) Vulkan version 1.4.303, layer version 1:
+	Layer Extensions: count = 0
+	Devices: count = 1
+		GPU id = 0 (Broadcom VideoCore IV (VC4 ICD))
+		Layer-Device Extensions: count = 0
+
+Device Properties and Extensions:
+=================================
+GPU0:
+VkPhysicalDeviceProperties:
+---------------------------
+	apiVersion        = 1.0.0 (4194304)
+	driverVersion     = 0.2.1 (8193)
+	vendorID          = 0x14e4
+	deviceID          = 0x2708
+	deviceType        = PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU
+	deviceName        = Broadcom VideoCore IV (VC4 ICD)
+	pipelineCacheUUID = 00000000-0000-0000-0000-000000000000
+
+VkPhysicalDeviceLimits:
+-----------------------
+	maxImageDimension1D                             = 0
+	maxImageDimension2D                             = 2048
+	maxImageDimension3D                             = 0
+	maxImageDimensionCube                           = 0
+	maxImageArrayLayers                             = 0
+	maxTexelBufferElements                          = 0
+	maxUniformBufferRange                           = 16384
+	maxStorageBufferRange                           = 0
+	maxPushConstantsSize                            = 0
+	maxMemoryAllocationCount                        = 0
+	maxSamplerAllocationCount                       = 0
+	bufferImageGranularity                          = 0x00000000
+	sparseAddressSpaceSize                          = 0x00000000
+	maxBoundDescriptorSets                          = 0
+	maxPerStageDescriptorSamplers                   = 0
+	maxPerStageDescriptorUniformBuffers             = 0
+	maxPerStageDescriptorStorageBuffers             = 0
+	maxPerStageDescriptorSampledImages              = 0
+	maxPerStageDescriptorStorageImages              = 0
+	maxPerStageDescriptorInputAttachments           = 0
+	maxPerStageResources                            = 0
+	maxDescriptorSetSamplers                        = 0
+	maxDescriptorSetUniformBuffers                  = 0
+	maxDescriptorSetUniformBuffersDynamic           = 0
+	maxDescriptorSetStorageBuffers                  = 0
+	maxDescriptorSetStorageBuffersDynamic           = 0
+	maxDescriptorSetSampledImages                   = 0
+	maxDescriptorSetStorageImages                   = 0
+	maxDescriptorSetInputAttachments                = 0
+	maxVertexInputAttributes                        = 0
+	maxVertexInputBindings                          = 0
+	maxVertexInputAttributeOffset                   = 0
+	maxVertexInputBindingStride                     = 0
+	maxVertexOutputComponents                       = 0
+	maxTessellationGenerationLevel                  = 0
+	maxTessellationPatchSize                        = 0
+	maxTessellationControlPerVertexInputComponents  = 0
+	maxTessellationControlPerVertexOutputComponents = 0
+	maxTessellationControlPerPatchOutputComponents  = 0
+	maxTessellationControlTotalOutputComponents     = 0
+	maxTessellationEvaluationInputComponents        = 0
+	maxTessellationEvaluationOutputComponents       = 0
+	maxGeometryShaderInvocations                    = 0
+	maxGeometryInputComponents                      = 0
+	maxGeometryOutputComponents                     = 0
+	maxGeometryOutputVertices                       = 0
+	maxGeometryTotalOutputComponents                = 0
+	maxFragmentInputComponents                      = 0
+	maxFragmentOutputAttachments                    = 0
+	maxFragmentDualSrcAttachments                   = 0
+	maxFragmentCombinedOutputResources              = 0
+	maxComputeSharedMemorySize                      = 0
+	maxComputeWorkGroupCount: count = 3
+		0
+		0
+		0
+	maxComputeWorkGroupInvocations                  = 0
+	maxComputeWorkGroupSize: count = 3
+		0
+		0
+		0
+	subPixelPrecisionBits                           = 0
+	subTexelPrecisionBits                           = 0
+	mipmapPrecisionBits                             = 0
+	maxDrawIndexedIndexValue                        = 0
+	maxDrawIndirectCount                            = 0
+	maxSamplerLodBias                               = 0
+	maxSamplerAnisotropy                            = 0
+	maxViewports                                    = 0
+	maxViewportDimensions: count = 2
+		0
+		0
+	viewportBoundsRange: count = 2
+		0
+		0
+	viewportSubPixelBits                            = 0
+	minMemoryMapAlignment                           = 0
+	minTexelBufferOffsetAlignment                   = 0x00000000
+	minUniformBufferOffsetAlignment                 = 0x00000000
+	minStorageBufferOffsetAlignment                 = 0x00000000
+	minTexelOffset                                  = 0
+	maxTexelOffset                                  = 0
+	minTexelGatherOffset                            = 0
+	maxTexelGatherOffset                            = 0
+	minInterpolationOffset                          = 0
+	maxInterpolationOffset                          = 0
+	subPixelInterpolationOffsetBits                 = 0
+	maxFramebufferWidth                             = 0
+	maxFramebufferHeight                            = 0
+	maxFramebufferLayers                            = 0
+	framebufferColorSampleCounts:
+		None
+	framebufferDepthSampleCounts:
+		None
+	framebufferStencilSampleCounts:
+		None
+	framebufferNoAttachmentsSampleCounts:
+		None
+	maxColorAttachments                             = 0
+	sampledImageColorSampleCounts:
+		None
+	sampledImageIntegerSampleCounts:
+		None
+	sampledImageDepthSampleCounts:
+		None
+	sampledImageStencilSampleCounts:
+		None
+	storageImageSampleCounts:
+		None
+	maxSampleMaskWords                              = 0
+	timestampComputeAndGraphics                     = false
+	timestampPeriod                                 = 0
+	maxClipDistances                                = 0
+	maxCullDistances                                = 0
+	maxCombinedClipAndCullDistances                 = 0
+	discreteQueuePriorities                         = 0
+	pointSizeRange: count = 2
+		0
+		0
+	lineWidthRange: count = 2
+		0
+		0
+	pointSizeGranularity                            = 0
+	lineWidthGranularity                            = 0
+	strictLines                                     = false
+	standardSampleLocations                         = false
+	optimalBufferCopyOffsetAlignment                = 0x00000000
+	optimalBufferCopyRowPitchAlignment              = 0x00000000
+	nonCoherentAtomSize                             = 0x00000000
+
+VkPhysicalDeviceSparseProperties:
+---------------------------------
+	residencyStandard2DBlockShape            = false
+	residencyStandard2DMultisampleBlockShape = false
+	residencyStandard3DBlockShape            = false
+	residencyAlignedMipSize                  = false
+	residencyNonResidentStrict               = false
+
+Device Extensions: count = 1
+	VK_KHR_swapchain : extension revision 70
+
+VkQueueFamilyProperties:
+========================
+	queueProperties[0]:
+	-------------------
+		minImageTransferGranularity = (0,0,0)
+		queueCount                  = 1
+		queueFlags                  = QUEUE_GRAPHICS_BIT | QUEUE_TRANSFER_BIT
+		timestampValidBits          = 32
+		present support             = false
+
+VkPhysicalDeviceMemoryProperties:
+=================================
+memoryHeaps: count = 1
+	memoryHeaps[0]:
+		size   = 268435456 (0x10000000) (256.00 MiB)
+		flags: count = 1
+			MEMORY_HEAP_DEVICE_LOCAL_BIT
+memoryTypes: count = 1
+	memoryTypes[0]:
+		heapIndex     = 0
+		propertyFlags = 0x0007: count = 3
+			MEMORY_PROPERTY_DEVICE_LOCAL_BIT
+			MEMORY_PROPERTY_HOST_VISIBLE_BIT
+			MEMORY_PROPERTY_HOST_COHERENT_BIT
+		usable for:
+			IMAGE_TILING_OPTIMAL:
+				color images
+				(non-sparse)
+			IMAGE_TILING_LINEAR:
+				color images
+				(non-sparse)
+
+VkPhysicalDeviceFeatures:
+=========================
+	robustBufferAccess                      = false
+	fullDrawIndexUint32                     = false
+	imageCubeArray                          = false
+	independentBlend                        = false
+	geometryShader                          = false
+	tessellationShader                      = false
+	sampleRateShading                       = false
+	dualSrcBlend                            = false
+	logicOp                                 = false
+	multiDrawIndirect                       = false
+	drawIndirectFirstInstance               = false
+	depthClamp                              = false
+	depthBiasClamp                          = false
+	fillModeNonSolid                        = false
+	depthBounds                             = false
+	wideLines                               = false
+	largePoints                             = false
+	alphaToOne                              = false
+	multiViewport                           = false
+	samplerAnisotropy                       = false
+	textureCompressionETC2                  = false
+	textureCompressionASTC_LDR              = false
+	textureCompressionBC                    = false
+	occlusionQueryPrecise                   = false
+	pipelineStatisticsQuery                 = false
+	vertexPipelineStoresAndAtomics          = false
+	fragmentStoresAndAtomics                = false
+	shaderTessellationAndGeometryPointSize  = false
+	shaderImageGatherExtended               = false
+	shaderStorageImageExtendedFormats       = false
+	shaderStorageImageMultisample           = false
+	shaderStorageImageReadWithoutFormat     = false
+	shaderStorageImageWriteWithoutFormat    = false
+	shaderUniformBufferArrayDynamicIndexing = false
+	shaderSampledImageArrayDynamicIndexing  = false
+	shaderStorageBufferArrayDynamicIndexing = false
+	shaderStorageImageArrayDynamicIndexing  = false
+	shaderClipDistance                      = false
+	shaderCullDistance                      = false
+	shaderFloat64                           = false
+	shaderInt64                             = false
+	shaderInt16                             = false
+	shaderResourceResidency                 = false
+	shaderResourceMinLod                    = false
+	sparseBinding                           = false
+	sparseResidencyBuffer                   = false
+	sparseResidencyImage2D                  = false
+	sparseResidencyImage3D                  = false
+	sparseResidency2Samples                 = false
+	sparseResidency4Samples                 = false
+	sparseResidency8Samples                 = false
+	sparseResidency16Samples                = false
+	sparseResidencyAliased                  = false
+	variableMultisampleRate                 = false
+	inheritedQueries                        = false
+
+
