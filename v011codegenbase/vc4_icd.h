@@ -1,3 +1,17 @@
+/* ============================================================================
+ * File Metadata & Build / Driver Controls
+ * ============================================================================
+ * File:        vc4_icd.h
+ * Version:     1.2.0-extended
+ * Standard:    Vulkan 1.0 / 1.1 ICD Interface (Khronos vk_icd.h ABI v5+)
+ * Target SoC:  Broadcom BCM2835 / BCM2836 / BCM2837 (VideoCore IV V3D 2.1)
+ * Kernel ABI:  Linux DRM/KMS vc4 driver (drivers/gpu/drm/vc4)
+ * License:     MIT / Mesa-compatible Permissive Open Source License
+ * Description: Core header defining hardware limits, Linux DRM IOCTLs,
+ *              Hardware Control List (CL) opcodes, dispatchable/non-dispatchable
+ *              ICD objects, file metadata, runtime controls, and driver prototypes.
+ * ============================================================================ */
+
 #ifndef VC4_ICD_H
 #define VC4_ICD_H
 
@@ -13,38 +27,139 @@ extern "C" {
 #endif
 
 /* ============================================================================
+ * File Metadata & ICD Manifest Identification Macros
+ * ============================================================================ */
+#define VC4_ICD_FILE_NAME               "vc4_icd.h"
+#define VC4_ICD_DRIVER_NAME             "Broadcom VideoCore IV Vulkan ICD"
+#define VC4_ICD_DRIVER_SHORT_NAME       "vc4-vk"
+#define VC4_ICD_VENDOR_ID               0x14E4  /* Broadcom Inc. PCI/USB Vendor ID */
+#define VC4_ICD_DEVICE_ID_BCM2835       0x2835  /* VideoCore IV (RPi 1 / Zero) */
+#define VC4_ICD_DEVICE_ID_BCM2836       0x2836  /* VideoCore IV (RPi 2) */
+#define VC4_ICD_DEVICE_ID_BCM2837       0x2837  /* VideoCore IV (RPi 3) */
+#define VC4_ICD_VERSION_MAJOR           1
+#define VC4_ICD_VERSION_MINOR           2
+#define VC4_ICD_VERSION_PATCH           0
+#define VC4_ICD_DRIVER_VERSION          VK_MAKE_VERSION(VC4_ICD_VERSION_MAJOR, VC4_ICD_VERSION_MINOR, VC4_ICD_VERSION_PATCH)
+#define VC4_ICD_SUPPORTED_API_VERSION   VK_API_VERSION_1_0
+#define VC4_ICD_LOADER_INTERFACE_VER    5
+#define VC4_ICD_MANIFEST_FORMAT_VER     "1.0.0"
+
+/* ============================================================================
+ * Driver Runtime Controls, Debug Flags & Feature Toggles
+ * ============================================================================ */
+#define VC4_CTRL_FLAG_NONE                  0x00000000U
+#define VC4_CTRL_FLAG_ENABLE_VALIDATION     (1U << 0)  /* Enable internal ICD parameter checks */
+#define VC4_CTRL_FLAG_DUMP_BIN_CL           (1U << 1)  /* Dump Binning Control List packets */
+#define VC4_CTRL_FLAG_DUMP_RENDER_CL        (1U << 2)  /* Dump Rendering Control List packets */
+#define VC4_CTRL_FLAG_DUMP_QPU_SHADERS      (1U << 3)  /* Disassemble/dump compiled QPU shaders */
+#define VC4_CTRL_FLAG_FORCE_LINEAR_TILING   (1U << 4)  /* Disable T-tiling and force raster linear */
+#define VC4_CTRL_FLAG_FORCE_USERLAND_SIM    (1U << 5)  /* Bypass DRM ioctls with software simulation */
+#define VC4_CTRL_FLAG_ENABLE_PERFMON        (1U << 6)  /* Attach hardware performance counters */
+#define VC4_CTRL_FLAG_SYNC_ON_SUBMIT        (1U << 7)  /* Force synchronous wait after every submit */
+#define VC4_CTRL_FLAG_DISABLE_EARLY_Z       (1U << 8)  /* Disable hardware early-Z depth testing */
+#define VC4_CTRL_FLAG_TRACE_IOCTLS          (1U << 9)  /* Log all DRM_IOCTL_VC4_* calls & return codes */
+
+/* File & Driver Control Operations (for vc4_driver_control) */
+enum vc4_control_op {
+    VC4_CTRL_OP_GET_METADATA        = 0,
+    VC4_CTRL_OP_SET_FLAGS           = 1,
+    VC4_CTRL_OP_CLEAR_FLAGS         = 2,
+    VC4_CTRL_OP_GET_STATS           = 3,
+    VC4_CTRL_OP_RESET_STATS         = 4,
+    VC4_CTRL_OP_FLUSH_ALL_QUEUES    = 5,
+    VC4_CTRL_OP_DUMP_HANG_STATE     = 6,
+    VC4_CTRL_OP_SET_LOG_LEVEL       = 7,
+};
+
+enum vc4_log_level {
+    VC4_LOG_NONE  = 0,
+    VC4_LOG_ERROR = 1,
+    VC4_LOG_WARN  = 2,
+    VC4_LOG_INFO  = 3,
+    VC4_LOG_DEBUG = 4,
+    VC4_LOG_TRACE = 5,
+};
+
+struct vc4_file_metadata {
+    const char *file_name;
+    const char *driver_name;
+    const char *manifest_version;
+    const char *build_date;
+    const char *build_time;
+    uint32_t vendor_id;
+    uint32_t device_id;
+    uint32_t driver_version;
+    uint32_t vulkan_api_version;
+    uint32_t icd_interface_version;
+    uint32_t struct_abi_checksum;
+};
+
+struct vc4_driver_telemetry {
+    uint64_t total_bo_allocated;
+    uint64_t total_bo_freed;
+    uint64_t active_bo_bytes;
+    uint64_t peak_bo_bytes;
+    uint64_t cl_submissions;
+    uint64_t draw_calls_recorded;
+    uint64_t pipeline_binds;
+    uint64_t shader_compilations;
+    uint64_t ioctl_errors;
+};
+
+struct vc4_driver_controls {
+    uint32_t active_flags;
+    enum vc4_log_level log_level;
+    uint64_t default_timeout_ns;
+    uint32_t max_cl_dump_bytes;
+    uint32_t active_perfmon_id;
+    bool strict_abi_check;
+    FILE *log_stream;
+    struct vc4_driver_telemetry telemetry;
+};
+
+/* ============================================================================
  * Hardware & Implementation Limits
  * ============================================================================ */
-#define VC4_MAX_BO_HANDLES          64
-#define VC4_CL_BUFFER_SIZE          (32 * 1024)
-#define VC4_MAX_VERTEX_ATTRIBS      8
-#define VC4_MAX_COLOR_ATTACHMENTS   1
-#define VC4_MAX_DESCRIPTOR_SETS     4
-#define VC4_MAX_PUSH_CONSTANTS_SIZE 128
-#define VC4_MAX_TEXTURE_UNITS       8
-#define VC4_TILE_WIDTH              64
-#define VC4_TILE_HEIGHT             64
+#define VC4_MAX_BO_HANDLES              64
+#define VC4_CL_BUFFER_SIZE              (32 * 1024)
+#define VC4_MAX_VERTEX_ATTRIBS          8
+#define VC4_MAX_COLOR_ATTACHMENTS       1
+#define VC4_MAX_DESCRIPTOR_SETS         4
+#define VC4_MAX_PUSH_CONSTANTS_SIZE     128
+#define VC4_MAX_TEXTURE_UNITS           8
+#define VC4_MAX_VIEWPORTS               1
+#define VC4_MAX_SCISSORS                1
+#define VC4_MAX_MIP_LEVELS              12
+#define VC4_MAX_ARRAY_LAYERS            1
+#define VC4_MAX_SWAPCHAIN_IMAGES        3
+#define VC4_TILE_WIDTH                  64
+#define VC4_TILE_HEIGHT                 64
+#define VC4_MSAA_TILE_WIDTH             32
+#define VC4_MSAA_TILE_HEIGHT            32
+#define VC4_BIN_TILE_ALLOC_BLOCK_SIZE   256
+#define VC4_QPU_INST_SIZE               8   /* 64-bit QPU instructions */
+#define VC4_DEFAULT_WAIT_TIMEOUT_NS     5000000000ULL /* 5 seconds */
 
 /* ============================================================================
  * Linux DRM / Broadcom VC4 IOCTL Definitions & Flags
  * ============================================================================ */
-#define VC4_DRM_IOCTL_BASE          'd'
-#define VC4_COMMAND_BASE            0x40
+#define VC4_DRM_IOCTL_BASE              'd'
+#define VC4_COMMAND_BASE                0x40
 
-#define DRM_VC4_SUBMIT_CL           0x00
-#define DRM_VC4_WAIT_SEQNO          0x01
-#define DRM_VC4_WAIT_BO             0x02
-#define DRM_VC4_CREATE_BO           0x03
-#define DRM_VC4_MMAP_BO             0x04
-#define DRM_VC4_CREATE_SHADER_BO    0x05
-#define DRM_VC4_GET_HANG_STATE      0x06
-#define DRM_VC4_GET_PARAM           0x07
-#define DRM_VC4_LABEL_BO            0x08
-#define DRM_VC4_SET_TILING          0x09
-#define DRM_VC4_GET_TILING          0x0a
-#define DRM_VC4_PERFMON_CREATE      0x0b
-#define DRM_VC4_PERFMON_DESTROY     0x0c
-#define DRM_VC4_PERFMON_GET_VALUES  0x0d
+#define DRM_VC4_SUBMIT_CL               0x00
+#define DRM_VC4_WAIT_SEQNO              0x01
+#define DRM_VC4_WAIT_BO                 0x02
+#define DRM_VC4_CREATE_BO               0x03
+#define DRM_VC4_MMAP_BO                 0x04
+#define DRM_VC4_CREATE_SHADER_BO        0x05
+#define DRM_VC4_GET_HANG_STATE          0x06
+#define DRM_VC4_GET_PARAM               0x07
+#define DRM_VC4_LABEL_BO                0x08
+#define DRM_VC4_SET_TILING              0x09
+#define DRM_VC4_GET_TILING              0x0a
+#define DRM_VC4_PERFMON_CREATE          0x0b
+#define DRM_VC4_PERFMON_DESTROY         0x0c
+#define DRM_VC4_PERFMON_GET_VALUES      0x0d
 
 /* Submit CL Flags */
 #define VC4_SUBMIT_CL_USE_CLEAR_COLOR           (1 << 0)
@@ -52,7 +167,19 @@ extern "C" {
 #define VC4_SUBMIT_CL_RCL_ORDER_INCREASING_X    (1 << 2)
 #define VC4_SUBMIT_CL_RCL_ORDER_INCREASING_Y    (1 << 3)
 
+/* DRM VC4 Get Param IDs */
+#define DRM_VC4_PARAM_V3D_IDENT0                0
+#define DRM_VC4_PARAM_V3D_IDENT1                1
+#define DRM_VC4_PARAM_V3D_IDENT2                2
+#define DRM_VC4_PARAM_SUPPORTS_BRANCHES         3
+#define DRM_VC4_PARAM_SUPPORTS_ETC1             4
+#define DRM_VC4_PARAM_SUPPORTS_THREADED_FS      5
+#define DRM_VC4_PARAM_SUPPORTS_FIXED_RCL_ORDER  6
+#define DRM_VC4_PARAM_SUPPORTS_MADVISE          7
+#define DRM_VC4_PARAM_SUPPORTS_PERFMON          8
+
 /* Tiling Formats */
+#define DRM_FORMAT_MOD_LINEAR                   0
 #define DRM_FORMAT_MOD_BROADCOM_VC4_T_TILED     1
 
 /* VC4 Hardware Control List (CL) Packet Opcodes */
@@ -105,27 +232,23 @@ struct drm_vc4_submit_cl {
     uint64_t shader_rec;
     uint64_t uniforms;
     uint64_t bo_handles;
-
     uint32_t bin_cl_size;
     uint32_t render_cl_size;
     uint32_t shader_rec_size;
     uint32_t shader_rec_count;
     uint32_t uniforms_size;
     uint32_t bo_handle_count;
-
     uint32_t width;
     uint32_t height;
     uint32_t min_x_tile;
     uint32_t min_y_tile;
     uint32_t max_x_tile;
     uint32_t max_y_tile;
-
     struct {
         uint32_t handle;
         uint32_t read_write_flag;
         uint32_t pad;
     } color_read, color_write, zs_read, zs_write, msaa_color_write, msaa_zs_write;
-
     uint32_t clear_color[2];
     uint32_t clear_z;
     uint8_t clear_s;
@@ -173,10 +296,38 @@ struct drm_vc4_get_param {
     uint64_t value;
 };
 
+struct drm_vc4_label_bo {
+    uint32_t handle;
+    uint32_t len;
+    uint64_t name;
+};
+
 struct drm_vc4_set_tiling {
     uint32_t handle;
     uint32_t flags;
     uint64_t modifier;
+};
+
+struct drm_vc4_get_tiling {
+    uint32_t handle;
+    uint32_t flags;
+    uint64_t modifier;
+};
+
+struct drm_vc4_perfmon_create {
+    uint32_t id;
+    uint32_t ncounters;
+    uint8_t events[16];
+};
+
+struct drm_vc4_perfmon_destroy {
+    uint32_t id;
+};
+
+struct drm_vc4_perfmon_get_values {
+    uint32_t id;
+    uint32_t pad;
+    uint64_t values_ptr;
 };
 
 struct drm_gem_close {
@@ -184,15 +335,20 @@ struct drm_gem_close {
     uint32_t pad;
 };
 
-#define DRM_IOCTL_VC4_SUBMIT_CL         _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_SUBMIT_CL, struct drm_vc4_submit_cl)
-#define DRM_IOCTL_VC4_WAIT_SEQNO        _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_WAIT_SEQNO, struct drm_vc4_wait_seqno)
-#define DRM_IOCTL_VC4_WAIT_BO           _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_WAIT_BO, struct drm_vc4_wait_bo)
-#define DRM_IOCTL_VC4_CREATE_BO         _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_CREATE_BO, struct drm_vc4_create_bo)
-#define DRM_IOCTL_VC4_MMAP_BO           _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_MMAP_BO, struct drm_vc4_mmap_bo)
-#define DRM_IOCTL_VC4_CREATE_SHADER_BO  _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_CREATE_SHADER_BO, struct drm_vc4_create_shader_bo)
-#define DRM_IOCTL_VC4_GET_PARAM         _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_GET_PARAM, struct drm_vc4_get_param)
-#define DRM_IOCTL_VC4_SET_TILING        _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_SET_TILING, struct drm_vc4_set_tiling)
-#define DRM_IOCTL_GEM_CLOSE             _IOW (VC4_DRM_IOCTL_BASE, 0x09, struct drm_gem_close)
+#define DRM_IOCTL_VC4_SUBMIT_CL             _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_SUBMIT_CL, struct drm_vc4_submit_cl)
+#define DRM_IOCTL_VC4_WAIT_SEQNO            _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_WAIT_SEQNO, struct drm_vc4_wait_seqno)
+#define DRM_IOCTL_VC4_WAIT_BO               _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_WAIT_BO, struct drm_vc4_wait_bo)
+#define DRM_IOCTL_VC4_CREATE_BO             _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_CREATE_BO, struct drm_vc4_create_bo)
+#define DRM_IOCTL_VC4_MMAP_BO               _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_MMAP_BO, struct drm_vc4_mmap_bo)
+#define DRM_IOCTL_VC4_CREATE_SHADER_BO      _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_CREATE_SHADER_BO, struct drm_vc4_create_shader_bo)
+#define DRM_IOCTL_VC4_GET_PARAM             _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_GET_PARAM, struct drm_vc4_get_param)
+#define DRM_IOCTL_VC4_LABEL_BO              _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_LABEL_BO, struct drm_vc4_label_bo)
+#define DRM_IOCTL_VC4_SET_TILING            _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_SET_TILING, struct drm_vc4_set_tiling)
+#define DRM_IOCTL_VC4_GET_TILING            _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_GET_TILING, struct drm_vc4_get_tiling)
+#define DRM_IOCTL_VC4_PERFMON_CREATE        _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_PERFMON_CREATE, struct drm_vc4_perfmon_create)
+#define DRM_IOCTL_VC4_PERFMON_DESTROY       _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_PERFMON_DESTROY, struct drm_vc4_perfmon_destroy)
+#define DRM_IOCTL_VC4_PERFMON_GET_VALUES    _IOWR(VC4_DRM_IOCTL_BASE, VC4_COMMAND_BASE + DRM_VC4_PERFMON_GET_VALUES, struct drm_vc4_perfmon_get_values)
+#define DRM_IOCTL_GEM_CLOSE                 _IOW (VC4_DRM_IOCTL_BASE, 0x09, struct drm_gem_close)
 
 /* ============================================================================
  * Dispatchable ICD Objects (Must start with VK_LOADER_DATA)
@@ -203,6 +359,8 @@ struct vc4_instance {
     uint32_t api_version;
     bool debug_report_enabled;
     struct vc4_physical_device *phys_dev;
+    struct vc4_file_metadata metadata;
+    struct vc4_driver_controls controls;
 };
 
 struct vc4_physical_device {
@@ -214,6 +372,11 @@ struct vc4_physical_device {
     VkQueueFamilyProperties queue_family_props;
     uint64_t v3d_ident0;
     uint64_t v3d_ident1;
+    uint64_t v3d_ident2;
+    bool has_branch_support;
+    bool has_etc1_support;
+    bool has_threaded_fs;
+    bool has_perfmon_support;
 };
 
 struct vc4_queue {
@@ -222,6 +385,7 @@ struct vc4_queue {
     uint32_t family_index;
     uint32_t queue_index;
     uint64_t last_seqno;
+    uint64_t submitted_batches;
 };
 
 struct vc4_device {
@@ -229,9 +393,11 @@ struct vc4_device {
     struct vc4_physical_device *phys_dev;
     VkAllocationCallbacks alloc;
     int drm_fd;
+    char drm_node_path[64];
     bool userland_fallback;
     uint32_t next_fake_handle;
     struct vc4_queue *queue;
+    struct vc4_driver_controls controls;
 };
 
 /* ============================================================================
@@ -244,6 +410,7 @@ struct vc4_device_memory {
     uint64_t mmap_offset;
     void *mapped_ptr;
     bool is_shader_bo;
+    char debug_label[32];
 };
 
 struct vc4_buffer {
@@ -304,6 +471,7 @@ struct vc4_shader_module {
     uint32_t num_uniforms;
     uint32_t num_inputs;
     bool uses_discard;
+    uint32_t spirv_hash;
 };
 
 /* ============================================================================
@@ -393,7 +561,6 @@ struct vc4_graphics_pipeline {
     bool depth_bias_enable;
     float depth_bias_constant;
     float depth_bias_slope;
-
     VkViewport viewport;
     VkRect2D scissor;
     uint32_t dynamic_state_mask; /* Bitmask for dynamic viewport, scissor, line width, etc. */
@@ -436,15 +603,12 @@ struct vc4_command_buffer {
     uint8_t *bin_cl;
     uint32_t bin_cl_size;
     uint32_t bin_cl_capacity;
-
     uint8_t *render_cl;
     uint32_t render_cl_size;
     uint32_t render_cl_capacity;
-
     uint8_t *shader_rec;
     uint32_t shader_rec_size;
     uint32_t shader_rec_count;
-
     uint32_t *uniforms;
     uint32_t uniforms_size;
 
@@ -506,7 +670,7 @@ struct vc4_swapchain {
     VkPresentModeKHR present_mode;
     VkExtent2D extent;
     uint32_t image_count;
-    struct vc4_image *images[3];
+    struct vc4_image *images[VC4_MAX_SWAPCHAIN_IMAGES];
     uint32_t current_index;
 };
 
@@ -523,10 +687,18 @@ PFN_vkVoidFunction vc4_mem_res_lookup_proc_addr(const char *name);
 PFN_vkVoidFunction vc4_cmd_submit_lookup_proc_addr(const char *name);
 PFN_vkVoidFunction vc4_pipeline_lookup_proc_addr(const char *name);
 
+/* File Metadata & Runtime Controls Management */
+void vc4_get_file_metadata(struct vc4_file_metadata *out_meta);
+void vc4_controls_init_defaults(struct vc4_driver_controls *ctrls);
+void vc4_controls_parse_env(struct vc4_driver_controls *ctrls);
+VkResult vc4_driver_control(struct vc4_device *dev, enum vc4_control_op op, void *arg);
+void vc4_dump_cl_stream(const char *label, const uint8_t *cl_data, uint32_t cl_size);
+
 /* Kernel DRM & Buffer Object Management */
 int vc4_drm_ioctl(int fd, unsigned long request, void *arg);
 VkResult vc4_bo_alloc(struct vc4_device *dev, VkDeviceSize size, uint32_t mem_type, struct vc4_device_memory **out_mem);
 VkResult vc4_bo_alloc_shader(struct vc4_device *dev, const void *qpu_code, size_t size, struct vc4_device_memory **out_mem);
+VkResult vc4_bo_set_label(struct vc4_device *dev, uint32_t handle, const char *label);
 void vc4_bo_free(struct vc4_device *dev, struct vc4_device_memory *mem);
 VkResult vc4_bo_map(struct vc4_device *dev, struct vc4_device_memory *mem, void **out_ptr);
 void vc4_bo_unmap(struct vc4_device *dev, struct vc4_device_memory *mem);
