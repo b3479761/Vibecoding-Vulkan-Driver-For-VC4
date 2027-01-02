@@ -2,7 +2,7 @@
  * File Metadata & Build / Driver Controls
  * ============================================================================
  * File: vc4_icd.h
- * Version: 1.3.0-extended
+ * Version: 1.4.0-extended
  * Standard: Vulkan 1.0 / 1.1 ICD Interface (Khronos vk_icd.h ABI v5+)
  * Target SoC: Broadcom BCM2835 / BCM2836 / BCM2837 / BCM2710 (VideoCore IV V3D 2.1)
  * Kernel ABI: Linux DRM/KMS vc4 driver (drivers/gpu/drm/vc4)
@@ -10,7 +10,8 @@
  * Description: Core header defining hardware limits, Linux DRM IOCTLs,
  *              Hardware Control List (CL) opcodes, dispatchable/non-dispatchable
  *              ICD objects, extended file metadata, runtime controls, QPU shader
- *              compiler interfaces, performance counters, and driver prototypes.
+ *              compiler interfaces, WSI swapchain/surface structures, inline CL
+ *              packet emitters, performance counters, and driver prototypes.
  * ============================================================================ */
 
 #ifndef VC4_ICD_H
@@ -20,6 +21,7 @@
 #include <stddef.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/ioctl.h>
 #include <vulkan/vulkan.h>
 #include <vulkan/vk_icd.h>
@@ -39,14 +41,14 @@ extern "C" {
 #define VC4_ICD_DEVICE_ID_BCM2836        0x2836  /* VideoCore IV (RPi 2) */
 #define VC4_ICD_DEVICE_ID_BCM2837        0x2837  /* VideoCore IV (RPi 3 / 3B+ / CM3) */
 #define VC4_ICD_VERSION_MAJOR            1
-#define VC4_ICD_VERSION_MINOR            3
+#define VC4_ICD_VERSION_MINOR            4
 #define VC4_ICD_VERSION_PATCH            0
 #define VC4_ICD_DRIVER_VERSION           VK_MAKE_VERSION(VC4_ICD_VERSION_MAJOR, VC4_ICD_VERSION_MINOR, VC4_ICD_VERSION_PATCH)
 #define VC4_ICD_SUPPORTED_API_VERSION    VK_API_VERSION_1_0
 #define VC4_ICD_LOADER_INTERFACE_VER     5
 #define VC4_ICD_MANIFEST_FORMAT_VER      "1.0.0"
 #define VC4_ICD_STRUCT_ABI_MAGIC         0x56433449U /* 'VC4I' */
-#define VC4_ICD_STRUCT_ABI_VERSION       0x00010300U
+#define VC4_ICD_STRUCT_ABI_VERSION       0x00010400U
 
 /* Build & Compiler Metadata Macros */
 #ifndef VC4_BUILD_GIT_HASH
@@ -326,6 +328,59 @@ enum vc4_cl_opcode {
     VC4_PACKET_TILE_COORDINATES              = 115,
 };
 
+/* VC4 Hardware Primitive Mode Encodings (used in GL Array/Indexed Packets) */
+enum vc4_hw_primitive_mode {
+    VC4_HW_PRIM_POINTS         = 0,
+    VC4_HW_PRIM_LINES          = 1,
+    VC4_HW_PRIM_LINE_LOOP      = 2,
+    VC4_HW_PRIM_LINE_STRIP     = 3,
+    VC4_HW_PRIM_TRIANGLES      = 4,
+    VC4_HW_PRIM_TRIANGLE_STRIP = 5,
+    VC4_HW_PRIM_TRIANGLE_FAN   = 6,
+};
+
+/* VC4 Hardware Index Type Encodings */
+enum vc4_hw_index_type {
+    VC4_HW_INDEX_8BIT  = 0,
+    VC4_HW_INDEX_16BIT = 1,
+};
+
+/* VC4 Hardware Texture Data Format Encodings */
+enum vc4_hw_tex_format {
+    VC4_HW_TEX_RGBA8888    = 0,
+    VC4_HW_TEX_RGBX8888    = 1,
+    VC4_HW_TEX_RGBA4444    = 2,
+    VC4_HW_TEX_RGBA5551    = 3,
+    VC4_HW_TEX_RGB565      = 4,
+    VC4_HW_TEX_LUMINANCE   = 5,
+    VC4_HW_TEX_ALPHA       = 6,
+    VC4_HW_TEX_LUMALPHA    = 7,
+    VC4_HW_TEX_ETC1        = 8,
+    VC4_HW_TEX_S16F        = 9,
+    VC4_HW_TEX_S8          = 10,
+    VC4_HW_TEX_S16         = 11,
+    VC4_HW_TEX_BW1         = 12,
+    VC4_HW_TEX_A4          = 13,
+    VC4_HW_TEX_A1          = 14,
+    VC4_HW_TEX_RGBA64      = 15,
+};
+
+/* VC4 Hardware Configuration Bits Bitfields (3 bytes / 24 bits) */
+#define VC4_CFG_BITS0_ENABLE_FWD_FACE        (1U << 0)
+#define VC4_CFG_BITS0_ENABLE_REV_FACE        (1U << 1)
+#define VC4_CFG_BITS0_CLOCKWISE_PRIMS        (1U << 2)
+#define VC4_CFG_BITS0_ENABLE_DEPTH_OFFSET    (1U << 3)
+#define VC4_CFG_BITS0_ANTIALIASED_POINTS     (1U << 4)
+#define VC4_CFG_BITS0_COVERAGE_READ_TYPE     (1U << 5)
+#define VC4_CFG_BITS0_RASTERISER_OVERSAMPLE  (3U << 6)
+
+#define VC4_CFG_BITS1_DEPTH_TEST_FUNC_SHIFT  4
+#define VC4_CFG_BITS1_DEPTH_TEST_FUNC_MASK   (0x7U << 4)
+#define VC4_CFG_BITS1_Z_UPDATES_ENABLE       (1U << 7)
+
+#define VC4_CFG_BITS2_EARLY_Z_ENABLE         (1U << 0)
+#define VC4_CFG_BITS2_EARLY_Z_UPDATES_ENABLE (1U << 1)
+
 struct drm_vc4_submit_cl {
     uint64_t bin_cl;
     uint64_t render_cl;
@@ -502,6 +557,8 @@ struct vc4_instance {
     uint32_t                    api_version;
     bool                        debug_report_enabled;
     bool                        debug_utils_enabled;
+    bool                        surface_enabled;
+    bool                        display_enabled;
     struct vc4_physical_device *phys_dev;
     struct vc4_file_metadata    metadata;
     struct vc4_driver_controls  controls;
@@ -592,6 +649,7 @@ struct vc4_image {
     VkDeviceSize              mem_offset;
     uint32_t                  stride;
     bool                      is_t_tiled;
+    uint32_t                  kms_fb_id;
 };
 
 struct vc4_image_view {
@@ -627,6 +685,43 @@ struct vc4_shader_module {
     bool      uses_discard;
     bool      uses_texturing;
     uint32_t  spirv_hash;
+};
+
+/* ============================================================================
+ * Window System Integration (WSI): Surface & Swapchain
+ * ============================================================================ */
+enum vc4_wsi_platform {
+    VC4_WSI_PLATFORM_HEADLESS = 0,
+    VC4_WSI_PLATFORM_DRM_KMS  = 1,
+    VC4_WSI_PLATFORM_WAYLAND  = 2,
+    VC4_WSI_PLATFORM_XCB      = 3,
+};
+
+struct vc4_surface {
+    enum vc4_wsi_platform platform;
+    uint32_t              connector_id;
+    uint32_t              crtc_id;
+    uint32_t              plane_id;
+    uint32_t              width;
+    uint32_t              height;
+    uint32_t              refresh_mhz;
+    void                 *native_display;
+    void                 *native_window;
+};
+
+struct vc4_swapchain {
+    struct vc4_device       *device;
+    struct vc4_surface      *surface;
+    VkFormat                 format;
+    VkColorSpaceKHR          color_space;
+    VkPresentModeKHR         present_mode;
+    VkExtent2D               extent;
+    uint32_t                 image_count;
+    uint32_t                 current_image_index;
+    struct vc4_image        *images[VC4_MAX_SWAPCHAIN_IMAGES];
+    struct vc4_device_memory *image_memories[VC4_MAX_SWAPCHAIN_IMAGES];
+    uint32_t                 kms_fb_ids[VC4_MAX_SWAPCHAIN_IMAGES];
+    bool                     retired;
 };
 
 /* ============================================================================
@@ -746,18 +841,58 @@ struct vc4_graphics_pipeline {
 };
 
 /* ============================================================================
+ * Hardware Shader State Record (GL Shader State Packet Payload)
+ * ============================================================================ */
+struct vc4_gl_shader_rec_header {
+    uint8_t  flags;
+    uint8_t  fs_num_uniforms;
+    uint8_t  fs_num_varyings;
+    uint8_t  fs_code_addr_offset;
+    uint32_t fs_code_addr;
+    uint32_t fs_uniform_addr;
+    uint16_t vs_num_uniforms;
+    uint8_t  vs_attr_array_select_bits;
+    uint8_t  vs_total_attr_size;
+    uint32_t vs_code_addr;
+    uint32_t vs_uniform_addr;
+    uint16_t cs_num_uniforms;
+    uint8_t  cs_attr_array_select_bits;
+    uint8_t  cs_total_attr_size;
+    uint32_t cs_code_addr;
+    uint32_t cs_uniform_addr;
+} __attribute__((packed));
+
+struct vc4_gl_vertex_attr_rec {
+    uint32_t base_addr;
+    uint8_t  num_bytes_minus_1;
+    uint8_t  stride;
+    uint8_t  vs_vpm_offset;
+    uint8_t  cs_vpm_offset;
+} __attribute__((packed));
+
+/* ============================================================================
  * Command Recording & Hardware Control Lists (CL)
  * ============================================================================ */
+enum vc4_cmd_buffer_state {
+    VC4_CMD_STATE_INITIAL    = 0,
+    VC4_CMD_STATE_RECORDING  = 1,
+    VC4_CMD_STATE_EXECUTABLE = 2,
+    VC4_CMD_STATE_PENDING    = 3,
+    VC4_CMD_STATE_INVALID    = 4,
+};
+
 struct vc4_command_pool {
     uint32_t                 queue_family_index;
     VkCommandPoolCreateFlags flags;
+    uint32_t                 allocated_cmd_buffers;
 };
 
 struct vc4_command_buffer {
-    VK_LOADER_DATA           loader_data;
-    struct vc4_device       *device;
-    struct vc4_command_pool *pool;
-    VkCommandBufferLevel     level;
+    VK_LOADER_DATA            loader_data;
+    struct vc4_device        *device;
+    struct vc4_command_pool  *pool;
+    VkCommandBufferLevel      level;
+    enum vc4_cmd_buffer_state state;
 
     /* Control List (CL) & Uniform Backing Storage */
     struct vc4_device_memory *cl_bo;
@@ -772,6 +907,7 @@ struct vc4_command_buffer {
     uint32_t                  shader_rec_count;
     uint32_t                 *uniforms;
     uint32_t                  uniforms_size;
+    uint32_t                  uniforms_capacity;
 
     /* Referenced Buffer Objects for Kernel Validation */
     uint32_t bo_handles[VC4_MAX_BO_HANDLES];
@@ -790,102 +926,189 @@ struct vc4_command_buffer {
     VkDeviceSize       bound_ibo_offset;
     VkIndexType        bound_index_type;
 
-    /* Dynamic State Overrides */
-    VkViewport dynamic_viewport;
-    VkRect2D   dynamic_scissor;
-    float      dynamic_line_width;
-    float      dynamic_depth_bias_constant;
-    float      dynamic_depth_bias_slope;
-    float      dynamic_blend_constants[4];
-    uint8_t    push_constants[VC4_MAX_PUSH_CONSTANTS_SIZE];
-
-    /* Render Targets & Clear Values */
-    struct vc4_image *color_target;
-    struct vc4_image *depth_target;
-    uint32_t          clear_color[2];
-    float             clear_depth;
-    uint8_t           clear_stencil;
-    uint32_t          width;
-    uint32_t          height;
-
-    /* Execution & Recording Flags */
-    bool is_recording;
-    bool state_dirty;
+    /* Dynamic State & Clear / Push Constant Values */
+    VkViewport         dynamic_viewport;
+    VkRect2D           dynamic_scissor;
+    float              dynamic_line_width;
+    uint8_t            push_constants[VC4_MAX_PUSH_CONSTANTS_SIZE];
+    VkClearColorValue  clear_color;
+    float              clear_depth;
+    uint32_t           clear_stencil;
+    bool               dirty_pipeline_state;
+    bool               dirty_descriptors;
 };
 
 /* ============================================================================
- * Window System Integration (WSI)
+ * QPU Shader Compiler & Disassembler Interfaces
  * ============================================================================ */
-struct vc4_surface {
-    void    *native_display;
-    void    *native_window;
-    uint32_t width;
-    uint32_t height;
+enum vc4_shader_stage {
+    VC4_SHADER_STAGE_VERTEX   = 0,
+    VC4_SHADER_STAGE_FRAGMENT = 1,
+    VC4_SHADER_STAGE_COORD    = 2, /* Coordinate shader derived from VS */
 };
 
-struct vc4_swapchain {
-    struct vc4_device  *device;
-    struct vc4_surface *surface;
-    VkFormat            format;
-    VkColorSpaceKHR     color_space;
-    VkPresentModeKHR    present_mode;
-    VkExtent2D          extent;
-    uint32_t            image_count;
-    struct vc4_image   *images[VC4_MAX_SWAPCHAIN_IMAGES];
-    uint32_t            current_index;
+struct vc4_qpu_compile_input {
+    const uint32_t       *spirv_words;
+    size_t                spirv_word_count;
+    enum vc4_shader_stage stage;
+    const char           *entry_point;
+    bool                  enable_early_z;
+    bool                  force_flat_shading;
+    uint32_t              opt_level;
+};
+
+struct vc4_qpu_compile_output {
+    uint32_t *qpu_instructions;
+    uint32_t  instruction_count;
+    uint32_t  num_uniforms;
+    uint32_t  num_varyings;
+    uint32_t  vpm_read_offset;
+    uint32_t  vpm_write_offset;
+    bool      uses_discard;
+    bool      uses_texturing;
+    char      error_log[256];
 };
 
 /* ============================================================================
- * Cross-Module Dispatch & Driver Helper Functions
+ * Inline Hardware Control List (CL) Packet Emitters
  * ============================================================================ */
-VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vk_icdGetInstanceProcAddr(VkInstance instance, const char *pName);
-VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vk_icdGetPhysicalDeviceProcAddr(VkInstance instance, const char *pName);
-VKAPI_ATTR VkResult VKAPI_CALL vk_icdNegotiateLoaderICDInterfaceVersion(uint32_t *pSupportedVersion);
+static inline bool vc4_cl_emit_u8(uint8_t *cl, uint32_t *offset, uint32_t capacity, uint8_t val) {
+    if (*offset + 1U > capacity) return false;
+    cl[(*offset)++] = val;
+    return true;
+}
 
-PFN_vkVoidFunction vc4_lookup_proc_addr(const char *name);
-PFN_vkVoidFunction vc4_wsi_lookup_proc_addr(const char *name);
-PFN_vkVoidFunction vc4_mem_res_lookup_proc_addr(const char *name);
-PFN_vkVoidFunction vc4_cmd_submit_lookup_proc_addr(const char *name);
-PFN_vkVoidFunction vc4_pipeline_lookup_proc_addr(const char *name);
+static inline bool vc4_cl_emit_u16(uint8_t *cl, uint32_t *offset, uint32_t capacity, uint16_t val) {
+    if (*offset + 2U > capacity) return false;
+    cl[(*offset)++] = (uint8_t)(val & 0xFFU);
+    cl[(*offset)++] = (uint8_t)((val >> 8) & 0xFFU);
+    return true;
+}
 
-/* File Metadata & Runtime Controls Management */
+static inline bool vc4_cl_emit_u32(uint8_t *cl, uint32_t *offset, uint32_t capacity, uint32_t val) {
+    if (*offset + 4U > capacity) return false;
+    cl[(*offset)++] = (uint8_t)(val & 0xFFU);
+    cl[(*offset)++] = (uint8_t)((val >> 8) & 0xFFU);
+    cl[(*offset)++] = (uint8_t)((val >> 16) & 0xFFU);
+    cl[(*offset)++] = (uint8_t)((val >> 24) & 0xFFU);
+    return true;
+}
+
+static inline bool vc4_cl_emit_f32(uint8_t *cl, uint32_t *offset, uint32_t capacity, float val) {
+    uint32_t bits = 0;
+    memcpy(&bits, &val, sizeof(bits));
+    return vc4_cl_emit_u32(cl, offset, capacity, bits);
+}
+
+static inline bool vc4_cl_emit_nop(uint8_t *cl, uint32_t *offset, uint32_t capacity) {
+    return vc4_cl_emit_u8(cl, offset, capacity, (uint8_t)VC4_PACKET_NOP);
+}
+
+static inline bool vc4_cl_emit_halt(uint8_t *cl, uint32_t *offset, uint32_t capacity) {
+    return vc4_cl_emit_u8(cl, offset, capacity, (uint8_t)VC4_PACKET_HALT);
+}
+
+static inline bool vc4_cl_emit_flush(uint8_t *cl, uint32_t *offset, uint32_t capacity) {
+    return vc4_cl_emit_u8(cl, offset, capacity, (uint8_t)VC4_PACKET_FLUSH);
+}
+
+static inline bool vc4_cl_emit_flush_all(uint8_t *cl, uint32_t *offset, uint32_t capacity) {
+    return vc4_cl_emit_u8(cl, offset, capacity, (uint8_t)VC4_PACKET_FLUSH_ALL);
+}
+
+static inline bool vc4_cl_emit_start_tile_binning(uint8_t *cl, uint32_t *offset, uint32_t capacity) {
+    return vc4_cl_emit_u8(cl, offset, capacity, (uint8_t)VC4_PACKET_START_TILE_BINNING);
+}
+
+static inline bool vc4_cl_emit_clip_window(uint8_t *cl, uint32_t *offset, uint32_t capacity,
+                                           uint16_t x, uint16_t y, uint16_t w, uint16_t h) {
+    return vc4_cl_emit_u8(cl, offset, capacity, (uint8_t)VC4_PACKET_CLIP_WINDOW) &&
+           vc4_cl_emit_u16(cl, offset, capacity, x) &&
+           vc4_cl_emit_u16(cl, offset, capacity, y) &&
+           vc4_cl_emit_u16(cl, offset, capacity, w) &&
+           vc4_cl_emit_u16(cl, offset, capacity, h);
+}
+
+static inline bool vc4_cl_emit_viewport_offset(uint8_t *cl, uint32_t *offset, uint32_t capacity,
+                                               int16_t x_16th_px, int16_t y_16th_px) {
+    return vc4_cl_emit_u8(cl, offset, capacity, (uint8_t)VC4_PACKET_VIEWPORT_OFFSET) &&
+           vc4_cl_emit_u16(cl, offset, capacity, (uint16_t)x_16th_px) &&
+           vc4_cl_emit_u16(cl, offset, capacity, (uint16_t)y_16th_px);
+}
+
+static inline bool vc4_cl_emit_configuration_bits(uint8_t *cl, uint32_t *offset, uint32_t capacity,
+                                                  const uint8_t cfg[3]) {
+    return vc4_cl_emit_u8(cl, offset, capacity, (uint8_t)VC4_PACKET_CONFIGURATION_BITS) &&
+           vc4_cl_emit_u8(cl, offset, capacity, cfg[0]) &&
+           vc4_cl_emit_u8(cl, offset, capacity, cfg[1]) &&
+           vc4_cl_emit_u8(cl, offset, capacity, cfg[2]);
+}
+
+static inline bool vc4_cl_emit_gl_array_primitive(uint8_t *cl, uint32_t *offset, uint32_t capacity,
+                                                  enum vc4_hw_primitive_mode mode,
+                                                  uint32_t vertex_count, uint32_t first_vertex) {
+    return vc4_cl_emit_u8(cl, offset, capacity, (uint8_t)VC4_PACKET_GL_ARRAY_PRIMITIVE) &&
+           vc4_cl_emit_u8(cl, offset, capacity, (uint8_t)mode) &&
+           vc4_cl_emit_u32(cl, offset, capacity, vertex_count) &&
+           vc4_cl_emit_u32(cl, offset, capacity, first_vertex);
+}
+
+static inline bool vc4_cl_emit_gl_indexed_primitive(uint8_t *cl, uint32_t *offset, uint32_t capacity,
+                                                    enum vc4_hw_primitive_mode mode,
+                                                    enum vc4_hw_index_type index_type,
+                                                    uint32_t index_count,
+                                                    uint32_t index_buffer_addr,
+                                                    uint32_t max_index) {
+    uint8_t mode_byte = (uint8_t)(((uint8_t)index_type << 4) | ((uint8_t)mode & 0x0FU));
+    return vc4_cl_emit_u8(cl, offset, capacity, (uint8_t)VC4_PACKET_GL_INDEXED_PRIMITIVE) &&
+           vc4_cl_emit_u8(cl, offset, capacity, mode_byte) &&
+           vc4_cl_emit_u32(cl, offset, capacity, index_count) &&
+           vc4_cl_emit_u32(cl, offset, capacity, index_buffer_addr) &&
+           vc4_cl_emit_u32(cl, offset, capacity, max_index);
+}
+
+/* ============================================================================
+ * Internal Driver Helper & ICD Entry-Point Prototypes
+ * ============================================================================ */
+/* Metadata & Runtime Control API */
 void     vc4_get_file_metadata(struct vc4_file_metadata *out_meta);
 uint32_t vc4_compute_abi_checksum(void);
-bool     vc4_verify_abi_compatibility(const struct vc4_file_metadata *meta);
-void     vc4_controls_init_defaults(struct vc4_driver_controls *ctrls);
-void     vc4_controls_parse_env(struct vc4_driver_controls *ctrls);
-VkResult vc4_driver_control(struct vc4_device *dev, enum vc4_control_op op, void *arg);
-void     vc4_log_message(const struct vc4_driver_controls *ctrls, enum vc4_log_level level, enum vc4_log_category cat, const char *fmt, ...);
-void     vc4_dump_cl_stream(const char *label, const uint8_t *cl_data, uint32_t cl_size);
-void     vc4_dump_qpu_shader(const char *label, const uint32_t *qpu_code, uint32_t inst_count);
-VkResult vc4_dump_hang_state_to_file(struct vc4_device *dev, const char *filepath);
+VkResult vc4_driver_control(struct vc4_instance *instance,
+                            struct vc4_device *device,
+                            enum vc4_control_op op,
+                            void *arg);
+void     vc4_log(const struct vc4_driver_controls *ctrl,
+                 enum vc4_log_level level,
+                 enum vc4_log_category category,
+                 const char *fmt, ...);
 
-/* Kernel DRM & Buffer Object Management */
-int      vc4_drm_ioctl(int fd, unsigned long request, void *arg);
-VkResult vc4_bo_alloc(struct vc4_device *dev, VkDeviceSize size, uint32_t mem_type, struct vc4_device_memory **out_mem);
-VkResult vc4_bo_alloc_shader(struct vc4_device *dev, const void *qpu_code, size_t size, struct vc4_device_memory **out_mem);
-VkResult vc4_bo_set_label(struct vc4_device *dev, uint32_t handle, const char *label);
-VkResult vc4_bo_madvise(struct vc4_device *dev, struct vc4_device_memory *mem, uint32_t madv, bool *out_retained);
+/* DRM / Buffer Object (BO) Management */
+int      vc4_drm_ioctl(struct vc4_device *dev, unsigned long request, void *arg);
+VkResult vc4_bo_alloc(struct vc4_device *dev, VkDeviceSize size, bool is_shader,
+                      const char *label, struct vc4_device_memory **out_mem);
 void     vc4_bo_free(struct vc4_device *dev, struct vc4_device_memory *mem);
 VkResult vc4_bo_map(struct vc4_device *dev, struct vc4_device_memory *mem, void **out_ptr);
 void     vc4_bo_unmap(struct vc4_device *dev, struct vc4_device_memory *mem);
-VkResult vc4_bo_wait(struct vc4_device *dev, uint32_t handle, uint64_t timeout_ns);
-VkResult vc4_seqno_wait(struct vc4_device *dev, uint64_t seqno, uint64_t timeout_ns);
+int      vc4_bo_set_tiling(struct vc4_device *dev, uint32_t handle, uint64_t modifier);
+int      vc4_bo_get_tiling(struct vc4_device *dev, uint32_t handle, uint64_t *out_modifier);
+int      vc4_bo_madvise(struct vc4_device *dev, uint32_t handle, uint32_t madv, uint32_t *retained);
+bool     vc4_cmd_reference_bo(struct vc4_command_buffer *cmd, uint32_t bo_handle);
 
-/* Performance Monitoring & QPU Shader Compilation Helpers */
-VkResult vc4_perfmon_create(struct vc4_device *dev, const enum vc4_perfmon_event *events, uint32_t count, uint32_t *out_id);
-VkResult vc4_perfmon_destroy(struct vc4_device *dev, uint32_t id);
-VkResult vc4_perfmon_read_values(struct vc4_device *dev, uint32_t id, uint64_t *out_values);
-VkResult vc4_spirv_to_qpu_compile(const uint32_t *spirv_words, size_t word_count, VkShaderStageFlagBits stage, struct vc4_shader_module *out_shader);
+/* QPU Shader Compiler & Disassembler */
+VkResult vc4_compile_spirv_to_qpu(const struct vc4_qpu_compile_input *input,
+                                  struct vc4_qpu_compile_output *output);
+void     vc4_disassemble_qpu(const uint32_t *instructions, uint32_t count, FILE *out_stream);
 
-/* Hardware Control List (CL) Emission Helpers */
-void     vc4_cmd_add_bo(struct vc4_command_buffer *cmd, uint32_t handle);
-void     vc4_cl_emit_u8(uint8_t **cl, uint32_t *size, uint8_t val);
-void     vc4_cl_emit_u16(uint8_t **cl, uint32_t *size, uint16_t val);
-void     vc4_cl_emit_u32(uint8_t **cl, uint32_t *size, uint32_t val);
-void     vc4_cl_emit_f32(uint8_t **cl, uint32_t *size, float val);
-VkResult vc4_cmd_emit_state_changes(struct vc4_command_buffer *cmd);
-VkResult vc4_cmd_build_rcl(struct vc4_command_buffer *cmd);
+/* Performance Counter Helpers */
+VkResult vc4_perfmon_create(struct vc4_device *dev, const enum vc4_perfmon_event *events,
+                            uint32_t count, uint32_t *out_id);
+void     vc4_perfmon_destroy(struct vc4_device *dev, uint32_t id);
+VkResult vc4_perfmon_read(struct vc4_device *dev, uint32_t id, uint64_t *out_values);
+
+/* Khronos ICD Loader Negotiated Entry Points */
+VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vk_icdGetInstanceProcAddr(VkInstance instance, const char *pName);
+VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vk_icdGetPhysicalDeviceProcAddr(VkInstance instance, const char *pName);
+VKAPI_ATTR VkResult         VKAPI_CALL vk_icdNegotiateLoaderICDInterfaceVersion(uint32_t *pSupportedVersion);
 
 #ifdef __cplusplus
 }
